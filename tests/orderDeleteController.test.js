@@ -252,6 +252,16 @@ describe("orderController.deleteOrder - emails Outbox", () => {
             "commande-annulee-24",
         );
 
+        assert.equal(
+            state.enqueueCalls[0].orderId,
+            24,
+        );
+
+        assert.equal(
+            state.enqueueCalls[0].recipientEmail,
+            "client@example.com",
+        );
+
         assert.deepEqual(state.enqueueCalls[0].payload, {
             orderNumber: "CMD-TEST",
         });

@@ -158,6 +158,7 @@ function prepareTest({ amount = 1067, currency = "eur" } = {}) {
     state.order = {
         id: 24,
         orderNumber: "CMD-TEST",
+        customerEmail: "client@example.com",
         amount: "3.20",
         shippingCost: "7.47",
         stripeSessionId: "cs_test_session",
@@ -253,6 +254,15 @@ describe("Webhook Stripe — validation du paiement", () => {
         assert.equal(emailOutboxState.calls.length, 1);
         assert.equal(emailOutboxState.calls[0].eventType, "COMMANDE_CONFIRMEE");
         assert.equal(emailOutboxState.calls[0].eventKey, "commande-confirmee-24");
+        assert.equal(emailOutboxState.calls[0].orderId, 24);
+        assert.equal(
+            emailOutboxState.calls[0].recipientEmail,
+            "client@example.com"
+        );
+        assert.deepEqual(
+            emailOutboxState.calls[0].payload,
+            { orderNumber: "CMD-TEST" }
+        );
     });
 
 
@@ -479,6 +489,18 @@ describe("Webhook Stripe — expiration de session", () => {
             emailOutboxState.calls[0].eventKey,
             "commande-annulee-24"
         );
+
+        assert.equal(emailOutboxState.calls[0].orderId, 24);
+
+        assert.equal(
+            emailOutboxState.calls[0].recipientEmail,
+            "client@example.com"
+        );
+
+        assert.deepEqual(
+            emailOutboxState.calls[0].payload,
+            { orderNumber: "CMD-TEST" }
+        );
     });
 
     it("ne restitue pas le stock deux fois lors d'une expiration répétée", async () => {
@@ -580,4 +602,126 @@ describe("Webhook Stripe — intégration Sendcloud simulée", () => {
         assert.equal(state.order.statut, "PREPARATION");
         assert.deepEqual(sendcloudState.calls, []);
     });
+
+
+    describe("Webhook Stripe — remboursement différé", () => {
+        function prepareRefundWebhook({
+            eventType = "refund.updated",
+            refundStatus = "succeeded",
+        } = {}) {
+            prepareTest();
+
+            state.order.refundStatus = "EN_COURS";
+
+            state.event = {
+                type: eventType,
+                data: {
+                    object: {
+                        id: "re_test_refund",
+                        status: refundStatus,
+                        metadata: {
+                            orderId: "24",
+                            sessionId: "cs_test_session",
+                        },
+                    },
+                },
+            };
+        }
+
+        it("confirme un remboursement différé réussi et ajoute l'email", async () => {
+            prepareRefundWebhook({
+                eventType: "refund.updated",
+                refundStatus: "succeeded",
+            });
+
+            const res = await sendWebhook();
+
+            assert.equal(res.statusCode, 200);
+            assert.equal(state.order.refundStatus, "REUSSI");
+            assert.equal(state.order.stripeRefundId, "re_test_refund");
+            assert.ok(state.order.refundCompletedAt);
+            assert.equal(state.order.refundError, null);
+            assert.equal(state.saveCalls, 1);
+
+            assert.equal(emailOutboxState.calls.length, 1);
+
+            assert.equal(
+                emailOutboxState.calls[0].eventType,
+                "REMBOURSEMENT_REUSSI"
+            );
+            assert.equal(
+                emailOutboxState.calls[0].eventKey,
+                "remboursement-reussi-24"
+            );
+            assert.equal(emailOutboxState.calls[0].orderId, 24);
+            assert.equal(
+                emailOutboxState.calls[0].recipientEmail,
+                "client@example.com"
+            );
+            assert.deepEqual(
+                emailOutboxState.calls[0].payload,
+                { orderNumber: "CMD-TEST" }
+            );
+        });
+
+        it("conserve le remboursement en cours si Stripe indique pending", async () => {
+            prepareRefundWebhook({
+                eventType: "refund.updated",
+                refundStatus: "pending",
+            });
+
+            const res = await sendWebhook();
+
+            assert.equal(res.statusCode, 200);
+            assert.equal(state.order.refundStatus, "EN_COURS");
+            assert.equal(state.order.stripeRefundId, "re_test_refund");
+            assert.equal(state.order.refundError, null);
+            assert.equal(state.saveCalls, 1);
+
+            assert.equal(emailOutboxState.calls.length, 0);
+        });
+
+        it("marque le remboursement en échec sans envoyer d'email", async () => {
+            prepareRefundWebhook({
+                eventType: "refund.failed",
+                refundStatus: "failed",
+            });
+
+            const res = await sendWebhook();
+
+            assert.equal(res.statusCode, 200);
+            assert.equal(state.order.refundStatus, "ECHEC");
+            assert.equal(state.order.stripeRefundId, "re_test_refund");
+            assert.equal(
+                state.order.refundError,
+                "Stripe indique que le remboursement a échoué."
+            );
+            assert.equal(state.saveCalls, 1);
+
+            assert.equal(emailOutboxState.calls.length, 0);
+        });
+
+        it("ne crée pas un second email si le webhook réussi est répété", async () => {
+            prepareRefundWebhook({
+                eventType: "refund.updated",
+                refundStatus: "succeeded",
+            });
+
+            const firstRes = await sendWebhook();
+
+            assert.equal(firstRes.statusCode, 200);
+            assert.equal(state.order.refundStatus, "REUSSI");
+            assert.equal(emailOutboxState.calls.length, 1);
+            assert.equal(state.saveCalls, 1);
+
+            // Stripe renvoie une seconde fois le même événement.
+            const secondRes = await sendWebhook();
+
+            assert.equal(secondRes.statusCode, 200);
+            assert.equal(state.order.refundStatus, "REUSSI");
+            assert.equal(emailOutboxState.calls.length, 1);
+            assert.equal(state.saveCalls, 1);
+        });
+    });
+
 });
