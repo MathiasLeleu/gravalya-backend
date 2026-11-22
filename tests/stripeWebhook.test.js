@@ -247,7 +247,7 @@ describe("Webhook Stripe — validation du paiement", () => {
         const res = await sendWebhook();
 
         assert.equal(res.statusCode, 200);
-        assert.equal(state.order.statut, "PREPARATION");
+        assert.equal(state.order.statut, "EN_PREPARATION");
         assert.ok(state.order.paidAt instanceof Date);
         assert.equal(state.saveCalls, 1);
         assert.equal(state.stockCalls, 0);
@@ -273,7 +273,7 @@ describe("Webhook Stripe — validation du paiement", () => {
         const firstRes = await sendWebhook();
 
         assert.equal(firstRes.statusCode, 200);
-        assert.equal(state.order.statut, "PREPARATION");
+        assert.equal(state.order.statut, "EN_PREPARATION");
         assert.equal(state.saveCalls, 1);
         assert.equal(emailOutboxState.calls.length, 1);
         assert.equal(
@@ -289,7 +289,7 @@ describe("Webhook Stripe — validation du paiement", () => {
         const secondRes = await sendWebhook();
 
         assert.equal(secondRes.statusCode, 200);
-        assert.equal(state.order.statut, "PREPARATION");
+        assert.equal(state.order.statut, "EN_PREPARATION");
         assert.equal(state.saveCalls, 1);
         assert.equal(emailOutboxState.calls.length, 1);
     });
@@ -576,7 +576,7 @@ describe("Webhook Stripe — intégration Sendcloud simulée", () => {
         const res = await sendWebhook();
 
         assert.equal(res.statusCode, 200);
-        assert.equal(state.order.statut, "PREPARATION");
+        assert.equal(state.order.statut, "EN_PREPARATION");
         assert.deepEqual(sendcloudState.calls, []);
     });
 
@@ -599,7 +599,7 @@ describe("Webhook Stripe — intégration Sendcloud simulée", () => {
         const res = await sendWebhook();
 
         assert.equal(res.statusCode, 200);
-        assert.equal(state.order.statut, "PREPARATION");
+        assert.equal(state.order.statut, "EN_PREPARATION");
         assert.deepEqual(sendcloudState.calls, []);
     });
 

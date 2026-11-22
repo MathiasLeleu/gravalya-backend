@@ -292,7 +292,7 @@ const stripeWebhookController = {
                 // Cela empêche un ancien événement Stripe de déclencher
                 // une nouvelle création d'expédition.
                 if (
-                    order.statut === "PREPARATION" ||
+                    order.statut === "EN_PREPARATION" ||
                     order.statut === "CONFIRMEE"
                 ) {
                     return { action: "IGNORE" };
@@ -304,7 +304,7 @@ const stripeWebhookController = {
                     );
                 }
 
-                order.statut = "PREPARATION";
+                order.statut = "EN_PREPARATION";
                 order.paidAt = new Date();
 
                 await order.save({ transaction: t });

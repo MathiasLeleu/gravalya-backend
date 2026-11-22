@@ -172,7 +172,7 @@ after(() => {
 });
 
 function prepareTest({
-    previousStatus = "PREPARATION",
+    previousStatus = "EN_PREPARATION",
     refundResponse = { id: "re_test", status: "succeeded" },
     refundShouldFail = false,
 } = {}) {
@@ -198,7 +198,7 @@ function prepareTest({
         orderNumber: "CMD-TEST",
         statut: previousStatus,
         stripeSessionId:
-            previousStatus === "PREPARATION"
+            previousStatus === "EN_PREPARATION"
                 ? "cs_test_session"
                 : null,
 

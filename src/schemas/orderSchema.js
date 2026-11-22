@@ -230,7 +230,7 @@ const updateOrderSchema = joi.object({
     statut: joi.string()
         .valid(
             'EN_ATTENTE',
-            'PREPARATION',
+            'EN_PREPARATION',
             'CONFIRMEE',
             'EXPEDIEE',
             'LIVREE',

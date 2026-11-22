@@ -1,0 +1,2 @@
+ALTER TYPE public.enum_orders_statut
+RENAME VALUE 'PREPARATION' TO 'EN_PREPARATION';

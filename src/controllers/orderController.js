@@ -877,7 +877,7 @@ const orderController = {
                 });
                 } else if (
                     statut === "CONFIRMEE" &&
-                    previousStatus === "PREPARATION"
+                    previousStatus === "EN_PREPARATION"
                 ) {
                     await sequelize.transaction(async (t) => {
                         const [updatedRows] = await Order.update(
@@ -885,7 +885,7 @@ const orderController = {
                             {
                                 where: {
                                     id: order.id,
-                                    statut: "PREPARATION",
+                                    statut: "EN_PREPARATION",
                                 },
                                 transaction: t,
                             }
@@ -1047,7 +1047,7 @@ const orderController = {
 
         const previousStatus = order.statut;
 
-        if (!["EN_ATTENTE", "PREPARATION"].includes(previousStatus)) {
+        if (!["EN_ATTENTE", "EN_PREPARATION"].includes(previousStatus)) {
             badRequest(
                 "Impossible d'annuler une commande qui n'est plus en attente ou en préparation."
             );
@@ -1057,7 +1057,7 @@ const orderController = {
         let sessionId = null;
 
         // Vérification du paiement Stripe pour une commande en préparation
-        if (previousStatus === "PREPARATION") {
+        if (previousStatus === "EN_PREPARATION") {
             if (!order.stripeSessionId) {
                 badRequest("Aucune session Stripe associée à cette commande.");
             }
@@ -1105,7 +1105,7 @@ const orderController = {
                 statut: "ANNULEE",
             };
 
-            if (previousStatus === "PREPARATION") {
+            if (previousStatus === "EN_PREPARATION") {
                 updateData.refundStatus = "EN_COURS";
                 updateData.refundRequestedAt = new Date();
                 updateData.refundError = null;
@@ -1149,7 +1149,7 @@ const orderController = {
         });
 
         // Le remboursement Stripe est effectué hors transaction SQL
-        if (previousStatus === "PREPARATION") {
+        if (previousStatus === "EN_PREPARATION") {
             try {
                 const refund = await stripe.refunds.create(
                     {

@@ -220,7 +220,7 @@ describe("orderController.updateOrder - emails Outbox", () => {
         },
         {
             name: "confirmation",
-            previousStatus: "PREPARATION",
+            previousStatus: "EN_PREPARATION",
             nextStatus: "CONFIRMEE",
             eventType: "COMMANDE_CONFIRMEE",
             eventKey: "commande-confirmee-24",
