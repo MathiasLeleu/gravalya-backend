@@ -5,11 +5,38 @@ import { sendBrevoEmail } from "./brevoService.js";
 import { buildEmailContent } from "./emailTemplateService.js";
 
 const BATCH_SIZE = 10;
-const INTERVAL_MS = 60_000;
+const INTERVAL_MS = 10 * 60_000;
 const MAX_ATTEMPTS = 5;
 const LOCK_TIMEOUT_MS = 10 * 60_000;
 
 let workerRunning = false;
+let rerunRequested = false;
+
+let retryTimeout = null;
+let retryScheduledAt = null;
+
+function scheduleWorkerAt(date) {
+    const scheduledTime = date.getTime();
+
+    // Conserve le déclenchement déjà prévu s'il est plus proche.
+    if (retryScheduledAt !== null && retryScheduledAt <= scheduledTime) {
+        return;
+    }
+
+    if (retryTimeout) {
+        clearTimeout(retryTimeout);
+    }
+
+    retryScheduledAt = scheduledTime;
+
+    retryTimeout = setTimeout(() => {
+        retryTimeout = null;
+        retryScheduledAt = null;
+        void processPendingEmails();
+    }, Math.max(0, scheduledTime - Date.now()));
+
+    retryTimeout.unref?.();
+}
 
 async function processEmail(email) {
     let content;
@@ -42,6 +69,10 @@ async function processEmail(email) {
 
         await email.save();
 
+        if (email.status === "EN_ATTENTE") {
+            scheduleWorkerAt(email.availableAt);
+        }
+
         console.error(`Échec email ${email.eventKey} : ${email.lastError}`);
         return;
     }
@@ -64,61 +95,75 @@ async function processEmail(email) {
 }
 
 export async function processPendingEmails() {
-    if (workerRunning) return;
+    if (workerRunning) {
+        rerunRequested = true;
+        return;
+    }
 
     workerRunning = true;
 
+    
     try {
-        const emails = await sequelize.transaction(async (t) => {
-            const staleBefore = new Date(Date.now() - LOCK_TIMEOUT_MS);
+        while (true) {
+            const emails = await sequelize.transaction(async (t) => {
+                const staleBefore = new Date(Date.now() - LOCK_TIMEOUT_MS);
 
-            // Récupération des emails bloqués par un arrêt du serveur.
-            await EmailOutbox.update(
-                {
-                    status: sequelize.literal(
-                        `CASE WHEN attempts >= ${MAX_ATTEMPTS}
-                        THEN 'ECHEC' ELSE 'EN_ATTENTE' END`
-                    ),
-                    lockedAt: null,
-                    lastError: sequelize.literal(
-                        `CASE WHEN attempts >= ${MAX_ATTEMPTS}
-                        THEN 'Nombre maximum de tentatives atteint après interruption du worker.'
-                        ELSE last_error END`
-                    ),
-                },
-                {
-                    where: {
-                        status: "EN_COURS",
-                        lockedAt: { [Op.lte]: staleBefore },
+                // Récupération des emails bloqués par un arrêt du serveur.
+                await EmailOutbox.update(
+                    {
+                        status: sequelize.literal(
+                            `CASE WHEN attempts >= ${MAX_ATTEMPTS}
+                            THEN 'ECHEC' ELSE 'EN_ATTENTE' END`
+                        ),
+                        lockedAt: null,
+                        lastError: sequelize.literal(
+                            `CASE WHEN attempts >= ${MAX_ATTEMPTS}
+                            THEN 'Nombre maximum de tentatives atteint après interruption du worker.'
+                            ELSE last_error END`
+                        ),
                     },
-                    transaction: t,
-                }
-            );
+                    {
+                        where: {
+                            status: "EN_COURS",
+                            lockedAt: { [Op.lte]: staleBefore },
+                        },
+                        transaction: t,
+                    }
+                );
 
-            const pendingEmails = await EmailOutbox.findAll({
-                where: {
-                    status: "EN_ATTENTE",
-                    availableAt: { [Op.lte]: new Date() },
-                },
-                order: [["created_at", "ASC"]],
-                limit: BATCH_SIZE,
-                transaction: t,
-                lock: t.LOCK.UPDATE,
-                skipLocked: true,
+                const pendingEmails = await EmailOutbox.findAll({
+                    where: {
+                        status: "EN_ATTENTE",
+                        availableAt: { [Op.lte]: new Date() },
+                    },
+                    order: [["created_at", "ASC"]],
+                    limit: BATCH_SIZE,
+                    transaction: t,
+                    lock: t.LOCK.UPDATE,
+                    skipLocked: true,
+                });
+
+                for (const email of pendingEmails) {
+                    email.status = "EN_COURS";
+                    email.lockedAt = new Date();
+                    email.attempts += 1;
+                    await email.save({ transaction: t });
+                }
+
+                return pendingEmails;
             });
 
-            for (const email of pendingEmails) {
-                email.status = "EN_COURS";
-                email.lockedAt = new Date();
-                email.attempts += 1;
-                await email.save({ transaction: t });
+            if (emails.length === 0) {
+                break;
             }
 
-            return pendingEmails;
-        });
+            for (const email of emails) {
+                await processEmail(email);
+            }
 
-        for (const email of emails) {
-            await processEmail(email);
+            if (emails.length < BATCH_SIZE) {
+                break;
+            }
         }
     } catch (error) {
         console.error(
@@ -126,7 +171,12 @@ export async function processPendingEmails() {
             error
         );
     } finally {
-        workerRunning = false;
+    workerRunning = false;
+
+        if (rerunRequested) {
+            rerunRequested = false;
+            void processPendingEmails();
+        }
     }
 }
 

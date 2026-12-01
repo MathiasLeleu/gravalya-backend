@@ -1,4 +1,5 @@
 import { EmailOutbox } from "../models/Email_Outbox.js";
+import { processPendingEmails } from "./emailOutboxWorker.js";
 
 const EMAIL_EVENT_TYPES = [
     "COMMANDE_CONFIRMEE",
@@ -61,6 +62,13 @@ export async function enqueueEmail({
         },
         transaction,
     });
+
+    // Déclenche le worker uniquement après validation de la transaction.
+    if (created && transaction?.afterCommit) {
+        transaction.afterCommit(() => {
+            void processPendingEmails();
+        });
+    }
 
     return {
         email,
