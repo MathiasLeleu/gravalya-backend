@@ -5,7 +5,7 @@ import { sendBrevoEmail } from "./brevoService.js";
 import { buildEmailContent } from "./emailTemplateService.js";
 
 const BATCH_SIZE = 10;
-const INTERVAL_MS = 10 * 60_000;
+const INTERVAL_MS = 60 * 60_000;
 const MAX_ATTEMPTS = 5;
 const LOCK_TIMEOUT_MS = 10 * 60_000;
 
