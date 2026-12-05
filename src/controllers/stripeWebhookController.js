@@ -365,6 +365,14 @@ const stripeWebhookController = {
                         );
                     }
 
+                    // Ne jamais écraser un état définitif enregistré par un webhook concurrent.
+                    if (
+                        order.refundStatus === "REUSSI" ||
+                        order.refundStatus === "ECHEC"
+                    ) {
+                        return;
+                    }
+
                     order.stripeRefundId = refund.id;
 
                     if (refund.status === "succeeded") {

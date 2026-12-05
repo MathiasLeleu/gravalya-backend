@@ -11,6 +11,8 @@ const state = {
     stockUpdates: [],
     refundCalls: [],
     refundShouldFail: false,
+    simulateDelayedRefundWebhook: false,
+    refundResponse: null,
 };
 
 const Order = {
@@ -49,7 +51,29 @@ const stripe = {
                 throw new Error("Erreur réseau simulée");
             }
 
-            return { id: "re_test_refund", status: "succeeded" };
+            if (state.simulateDelayedRefundWebhook) {
+                state.event = {
+                    type: "refund.updated",
+                    data: {
+                        object: {
+                            id: "re_delayed_refund",
+                            status: "succeeded",
+                            metadata: {
+                                orderId: "24",
+                                sessionId: "cs_test_session",
+                            },
+                        },
+                    },
+                };
+
+                const delayedRes = await sendWebhook();
+                assert.equal(delayedRes.statusCode, 200);
+            }
+
+            return state.refundResponse || {
+                id: "re_test_refund",
+                status: "succeeded",
+            };
         },
     },
 };
@@ -151,6 +175,8 @@ function prepareTest({ amount = 1067, currency = "eur" } = {}) {
     state.stockUpdates = [];
     state.refundCalls = [];
     state.refundShouldFail = false;
+    state.simulateDelayedRefundWebhook = false;
+    state.refundResponse = null;
 
     sendcloudState.calls = [];
     sendcloudState.shouldFail = false;
@@ -358,6 +384,36 @@ describe("Webhook Stripe — validation du paiement", () => {
         assert.equal(emailOutboxState.calls.length, 1);
         assert.equal(emailOutboxState.calls[0].eventType, "REMBOURSEMENT_REUSSI");
         assert.equal(emailOutboxState.calls[0].eventKey, "remboursement-reussi-24");
+    });
+
+    it("ne remplace pas un remboursement réussi par la réponse de l'appel initial", async () => {
+        prepareTest();
+
+        state.order.statut = "ANNULEE";
+        state.simulateDelayedRefundWebhook = true;
+
+        const res = await sendWebhook();
+
+        assert.equal(res.statusCode, 200);
+        assert.equal(state.order.statut, "ANNULEE");
+
+        // Le webhook différé a enregistré le résultat définitif.
+        assert.equal(state.order.refundStatus, "REUSSI");
+        assert.equal(state.order.stripeRefundId, "re_delayed_refund");
+
+        // Un seul email de remboursement réussi.
+        assert.equal(emailOutboxState.calls.length, 1);
+        assert.equal(
+            emailOutboxState.calls[0].eventType,
+            "REMBOURSEMENT_REUSSI"
+        );
+        assert.equal(
+            emailOutboxState.calls[0].eventKey,
+            "remboursement-reussi-24"
+        );
+
+        // Une seule demande de remboursement auprès de Stripe.
+        assert.equal(state.refundCalls.length, 1);
     });
     
     it("ne demande pas un second remboursement si le remboursement est déjà réussi", async () => {
