@@ -13,7 +13,7 @@ const createUserSchema = joi.object({
         'string.pattern.base': 'Le nom ne doit pas contenir de chiffres ou de caractères spéciaux',
         'any.required': 'Le nom est requis'
     }),
-    email: joi.string().email().max(100).required().messages({
+    email: joi.string().trim().lowercase().email().max(100).required().messages({
         'string.email': 'Adresse email invalide',
         'string.max': 'L\'adresse email ne doit pas dépasser {#limit} caractères',
         'any.required': 'L\'adresse email est requise'
@@ -42,7 +42,6 @@ const createUserSchema = joi.object({
         'any.required': 'Le mot de passe est requis',
         'string.pattern.base': 'Le mot de passe doit contenir au moins une minuscule, une majuscule, un chiffre et un caractère spécial'
     }),
-    role: joi.string().valid('user', 'admin').default('user')
 });
 
 const updateUserSchema = joi.object({
@@ -56,7 +55,7 @@ const updateUserSchema = joi.object({
         'string.max': 'Le nom ne doit pas dépasser {#limit} caractères',
         'string.pattern.base': 'Le nom ne doit pas contenir de chiffres ou de caractères spéciaux'
     }),
-    email: joi.string().email().messages({
+    email: joi.string().trim().lowercase().email().max(100).messages({
         'string.email': 'Adresse email invalide',
     }),
     password: joi.string()

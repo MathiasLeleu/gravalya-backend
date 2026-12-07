@@ -10,7 +10,7 @@ const customizationOptionsSchema = joi.object({
                 .max(50)
         )
         .unique()
-        .max(20),
+        .max(40),
 
     text: joi.object({
         enabled: joi.boolean().required(),

@@ -27,6 +27,12 @@ const authController = {
             badRequest('Email ou mot de passe incorrect.');
         }
 
+        if (!user.emailVerified) {
+            badRequest(
+                "Votre adresse e-mail n'est pas encore vérifiée. Consultez votre boîte de réception."
+            );
+        }
+
         const token = jwt.sign(
             {
                 id: user.id,
