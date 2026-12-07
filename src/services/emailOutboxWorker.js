@@ -83,6 +83,10 @@ async function processEmail(email) {
         email.lockedAt = null;
         email.lastError = null;
 
+        if (email.eventType === "VERIFICATION_EMAIL") {
+            email.payload = {};
+        }
+
         await email.save();
 
         console.log(`Email ${email.eventKey} envoyé via Brevo.`);

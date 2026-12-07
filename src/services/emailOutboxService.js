@@ -7,6 +7,7 @@ const EMAIL_EVENT_TYPES = [
     "COMMANDE_EXPEDIEE",
     "COMMANDE_LIVREE",
     "REMBOURSEMENT_REUSSI",
+    "VERIFICATION_EMAIL",
 ];
 
 export async function enqueueEmail({

@@ -30,6 +30,34 @@ const getSafeTrackingUrl = (value) => {
     }
 };
 
+const getSafeVerificationUrl = (value) => {
+    if (typeof value !== "string" || !value.trim()) {
+        return "";
+    }
+
+    try {
+        const url = new URL(value.trim());
+
+        const isLocalhost =
+            url.hostname === "localhost" ||
+            url.hostname === "127.0.0.1";
+
+        if (
+            !url.hostname ||
+            url.username ||
+            url.password ||
+            (url.protocol !== "https:" &&
+                !(url.protocol === "http:" && isLocalhost))
+        ) {
+            return "";
+        }
+
+        return url.href;
+    } catch {
+        return "";
+    }
+};
+
 const EMAIL_TEMPLATES = {
     COMMANDE_CONFIRMEE: {
         subject: "Nous avons bien reçu votre commande !",
@@ -56,6 +84,11 @@ const EMAIL_TEMPLATES = {
         title: "Remboursement effectué",
         message: "Le remboursement de votre commande a bien été confirmé.",
     },
+    VERIFICATION_EMAIL: {
+        subject: "Confirmez votre adresse e-mail - Gravelya Studio",
+        title: "Bienvenue chez Gravelya Studio !",
+        message: "Pour activer votre compte, veuillez confirmer votre adresse e-mail en cliquant sur le bouton ci-dessous.",
+    },
 };
 
 export function buildEmailContent(eventType, payload = {}) {
@@ -69,6 +102,7 @@ export function buildEmailContent(eventType, payload = {}) {
     const customerName = escapeHtml(payload.customerName || "");
     const trackingNumber = escapeHtml(payload.trackingNumber || "");
     const trackingUrl = getSafeTrackingUrl(payload.trackingUrl);
+    const verificationUrl = getSafeVerificationUrl(payload.verificationUrl);
 
     const details = [
         customerName ? `<p>Bonjour ${customerName},</p>` : "<p>Bonjour,</p>",
@@ -79,6 +113,9 @@ export function buildEmailContent(eventType, payload = {}) {
             : "",
         trackingUrl
             ? `<p><a href="${escapeHtml(trackingUrl)}">Suivre ma commande</a></p>`
+            : "",
+        verificationUrl
+            ? `<p style="margin-top:25px;text-align:center;"><a href="${escapeHtml(verificationUrl)}" style="display:inline-block;padding:14px 24px;background:#493b35;color:#ffffff;text-decoration:none;border-radius:6px;">Confirmer mon adresse e-mail</a></p>`
             : "",
     ].filter(Boolean).join("\n");
 
@@ -107,6 +144,9 @@ export function buildEmailContent(eventType, payload = {}) {
         orderNumber ? `Commande : ${orderNumber}` : "",
         trackingNumber ? `Numéro de suivi : ${trackingNumber}` : "",
         trackingUrl ? `Suivi : ${trackingUrl}` : "",
+        verificationUrl
+            ? `Confirmer mon adresse e-mail : ${verificationUrl}`
+            : "",
         "",
         "À bientôt,",
         "L'équipe Gravelya Studio",

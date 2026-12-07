@@ -26,13 +26,16 @@ import { createCategorySchema, updateCategorySchema } from './schemas/categorySc
 import { createShippingMethodSchema, updateShippingMethodSchema } from './schemas/shippingMethodSchema.js'
 import { createShippingRateSchema, updateShippingRateSchema } from './schemas/shippingRateSchema.js'
 import { createPictureSchema, updatePictureSchema, attachCloudinaryPictureSchema } from './schemas/pictureSchema.js'
-import { loginSchema } from './schemas/authSchema.js'
+import { loginSchema, verifyEmailSchema, resendVerificationEmailSchema } from './schemas/authSchema.js'
 
 const router = Router();
 
 // AUTH
 router.post('/login', validate(loginSchema), cw(authController.login));
 router.get('/me', authMiddleware, cw(userController.showMe));
+router.post('/verify-email', cw(userController.verifyEmail));
+router.post('/verify-email', validate(verifyEmailSchema), cw(userController.verifyEmail));
+router.post('/resend-verification-email', validate(resendVerificationEmailSchema), cw(userController.resendVerificationEmail));
 
 // USER
 router.get('/users', authMiddleware, adminMiddleware, cw(userController.showAllUsers)); // ADMIN

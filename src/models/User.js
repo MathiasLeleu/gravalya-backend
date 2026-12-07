@@ -19,6 +19,23 @@ User.init(
             allowNull: false,
             unique: true,
         },
+        emailVerified: {
+            type: DataTypes.BOOLEAN,
+            allowNull: false,
+            defaultValue: true,
+        },
+        emailVerificationTokenHash: {
+            type: DataTypes.STRING(255),
+            allowNull: true,
+        },
+        emailVerificationExpiresAt: {
+            type: DataTypes.DATE,
+            allowNull: true,
+        },
+        pendingEmail: {
+            type: DataTypes.STRING(100),
+            allowNull: true,
+        },
         password: {
             type: DataTypes.STRING(255),
             allowNull: false,
