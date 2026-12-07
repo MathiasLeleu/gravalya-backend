@@ -26,21 +26,20 @@ import { createCategorySchema, updateCategorySchema } from './schemas/categorySc
 import { createShippingMethodSchema, updateShippingMethodSchema } from './schemas/shippingMethodSchema.js'
 import { createShippingRateSchema, updateShippingRateSchema } from './schemas/shippingRateSchema.js'
 import { createPictureSchema, updatePictureSchema, attachCloudinaryPictureSchema } from './schemas/pictureSchema.js'
-import { loginSchema, verifyEmailSchema, resendVerificationEmailSchema } from './schemas/authSchema.js'
+import { loginRateLimit, registerRateLimit, verifyEmailRateLimit, resendVerificationEmailRateLimit, } from './middlewares/authRateLimit.js';
 
 const router = Router();
 
 // AUTH
-router.post('/login', validate(loginSchema), cw(authController.login));
+router.post('/login', loginRateLimit, validate(loginSchema), cw(authController.login));
 router.get('/me', authMiddleware, cw(userController.showMe));
-router.post('/verify-email', cw(userController.verifyEmail));
-router.post('/verify-email', validate(verifyEmailSchema), cw(userController.verifyEmail));
-router.post('/resend-verification-email', validate(resendVerificationEmailSchema), cw(userController.resendVerificationEmail));
+router.post('/verify-email', verifyEmailRateLimit, validate(verifyEmailSchema), cw(userController.verifyEmail));
+router.post('/resend-verification-email', resendVerificationEmailRateLimit, validate(resendVerificationEmailSchema), cw(userController.resendVerificationEmail));
 
 // USER
 router.get('/users', authMiddleware, adminMiddleware, cw(userController.showAllUsers)); // ADMIN
 router.get('/users/:id', authMiddleware, cw(userController.showOneUser)); // ADMIN + USER OWNER
-router.post('/users', validate(createUserSchema), cw(userController.createUser)); // ADMIN + NEW USER
+router.post('/users', registerRateLimit, validate(createUserSchema), cw(userController.createUser)); // ADMIN + NEW USER
 router.patch('/users/:id', authMiddleware, validate(updateUserSchema), cw(userController.updateUser)); // ADMIN + USER OWNER
 router.delete('/users/:id', authMiddleware, cw(userController.deleteUser)); // ADMIN + USER OWNER
 
