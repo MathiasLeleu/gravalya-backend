@@ -26,6 +26,7 @@ import { createCategorySchema, updateCategorySchema } from './schemas/categorySc
 import { createShippingMethodSchema, updateShippingMethodSchema } from './schemas/shippingMethodSchema.js'
 import { createShippingRateSchema, updateShippingRateSchema } from './schemas/shippingRateSchema.js'
 import { createPictureSchema, updatePictureSchema, attachCloudinaryPictureSchema } from './schemas/pictureSchema.js'
+import { loginSchema, verifyEmailSchema, resendVerificationEmailSchema } from './schemas/authSchema.js';
 import { loginRateLimit, registerRateLimit, verifyEmailRateLimit, resendVerificationEmailRateLimit, } from './middlewares/authRateLimit.js';
 
 const router = Router();

@@ -157,7 +157,7 @@ const userController = {
                         userId: null,
                         [Op.and]: [
                             sequelize.where(
-                                sequelize.fn('LOWER', sequelize.col('customerEmail')),
+                                sequelize.fn('LOWER', sequelize.col('customer_email')),
                                 user.email.toLowerCase()
                             ),
                         ],
