@@ -1,5 +1,6 @@
 import { ShippingMethod } from "../models/Shipping_Method.js";
-import { conflict, notFound } from "../utils/error.js";
+import { conflict, notFound, badRequest } from "../utils/error.js";
+import { Op } from "sequelize";
 
 const shippingMethodController = {
 
@@ -51,10 +52,48 @@ const shippingMethodController = {
             notFound("Mode de livraison non trouvé.");
         }
 
+        const newValues = {
+            name: req.body.name ?? shippingMethod.name,
+            carrier: req.body.carrier ?? shippingMethod.carrier,
+            deliveryType: req.body.deliveryType ?? shippingMethod.deliveryType,
+        };
+
+        const expectedCarriers = {
+            "Lettre Suivie": "La Poste",
+            "Colissimo": "La Poste",
+            "Chronopost": "Chronopost",
+            "Mondial Relay": "Mondial Relay",
+        };
+
+        if (expectedCarriers[newValues.name] !== newValues.carrier) {
+            badRequest("Le transporteur ne correspond pas au mode de livraison.");
+        }
+
+        if (
+            newValues.name === "Lettre Suivie" &&
+            newValues.deliveryType !== "Domicile"
+        ) {
+            badRequest(
+                "La Lettre Suivie est réservée à la livraison à domicile."
+            );
+        }
+
+        const existingShippingMethod = await ShippingMethod.findOne({
+            where: {
+                ...newValues,
+                id: { [Op.ne]: shippingMethodId },
+            },
+        });
+
+        if (existingShippingMethod) {
+            conflict("Ce mode de livraison existe déjà.");
+        }
+
         await shippingMethod.update(req.body);
 
         res.status(200).json(shippingMethod);
     }
+
 
 }
 

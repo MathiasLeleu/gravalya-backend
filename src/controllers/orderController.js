@@ -379,6 +379,15 @@ const orderController = {
                 );
             }
 
+            if (
+                relayPoint &&
+                shippingMethod.deliveryType !== "Point relais"
+            ) {
+                badRequest(
+                    "Un point relais ne peut être fourni que pour une livraison en point relais."
+                );
+            }
+
             // Récupération et verrouillage des produits
             const productIds = normalizedItems.map(
                 (item) => item.productId

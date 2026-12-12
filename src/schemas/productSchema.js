@@ -74,7 +74,7 @@ const createProductSchema = joi.object({
         .messages({
             'number.base': 'Le poids doit être un nombre',
             'number.min': 'Le poids ne peut pas être négatif',
-            'number.max': 'Le poids ne peut pas dépasser {#limit} kg',
+            'number.max': 'Le poids ne peut pas dépasser {#limit} g',
             'number.precision': 'Le poids ne peut pas avoir plus de {#limit} décimales',
             'any.required': 'Le poids est requis'
         }),
@@ -185,7 +185,7 @@ const updateProductSchema = joi.object({
         .messages({
             'number.base': 'Le poids doit être un nombre',
             'number.min': 'Le poids ne peut pas être négatif',
-            'number.max': 'Le poids ne peut pas dépasser {#limit} kg',
+            'number.max': 'Le poids ne peut pas dépasser {#limit} g',
             'number.precision': 'Le poids ne peut pas avoir plus de {#limit} décimales'
         }),
 

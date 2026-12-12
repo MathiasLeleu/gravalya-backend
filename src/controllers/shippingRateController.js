@@ -1,15 +1,44 @@
+import { Op } from "sequelize";
 import { ShippingRate } from "../models/Shipping_Rate.js";
 import { ShippingMethod } from "../models/Shipping_Method.js";
-import { notFound, badRequest } from "../utils/error.js";
+import { notFound, badRequest, conflict } from "../utils/error.js";
+
+const validateShippingMethod = (shippingMethod) => {
+    if (shippingMethod.name !== "Lettre Suivie") {
+        badRequest(
+            "Les tarifs fixes sont réservés au mode de livraison Lettre Suivie."
+        );
+    }
+};
+
+const validateNoOverlappingRate = async ({
+    shippingMethodId,
+    minWeight,
+    maxWeight,
+    excludeId = null,
+}) => {
+    const where = {
+        shippingMethodId,
+        minWeight: { [Op.lte]: maxWeight },
+        maxWeight: { [Op.gte]: minWeight },
+    };
+
+    if (excludeId !== null) {
+        where.id = { [Op.ne]: excludeId };
+    }
+
+    const overlappingRate = await ShippingRate.findOne({ where });
+
+    if (overlappingRate) {
+        conflict("Cette tranche de poids chevauche un tarif existant.");
+    }
+};
 
 const shippingRateController = {
-
     // Get all shipping rates
     async showAllShippingRates(req, res) {
         const shippingRates = await ShippingRate.findAll({
-            include: [
-                { association: 'shippingMethod' },
-            ]
+            include: [{ association: "shippingMethod" }],
         });
 
         res.status(200).json(shippingRates);
@@ -19,9 +48,7 @@ const shippingRateController = {
     async showOneShippingRate(req, res) {
         const shippingRateId = parseInt(req.params.id);
         const shippingRate = await ShippingRate.findByPk(shippingRateId, {
-            include: [
-                { association: 'shippingMethod'},
-            ]
+            include: [{ association: "shippingMethod" }],
         });
 
         if (!shippingRate) {
@@ -34,14 +61,26 @@ const shippingRateController = {
     // Create a new shipping rate
     async createShippingRate(req, res) {
         const { shippingMethodId, minWeight, maxWeight, cost } = req.body;
+
         const shippingMethod = await ShippingMethod.findByPk(shippingMethodId);
 
         if (!shippingMethod) {
             notFound("Mode de livraison non trouvé.");
         }
 
+        validateShippingMethod(shippingMethod);
+
+        await validateNoOverlappingRate({
+            shippingMethodId,
+            minWeight,
+            maxWeight,
+        });
+
         const newShippingRate = await ShippingRate.create({
-            shippingMethodId, minWeight, maxWeight, cost
+            shippingMethodId,
+            minWeight,
+            maxWeight,
+            cost,
         });
 
         res.status(201).json(newShippingRate);
@@ -49,45 +88,51 @@ const shippingRateController = {
 
     // Update an existing shipping rate
     async updateShippingRate(req, res) {
-    const shippingRateId = parseInt(req.params.id);
-    const shippingRate = await ShippingRate.findByPk(shippingRateId);
+        const shippingRateId = parseInt(req.params.id);
+        const shippingRate = await ShippingRate.findByPk(shippingRateId);
 
-    if (!shippingRate) {
-        notFound("Tarif de livraison non trouvé.");
-    }
+        if (!shippingRate) {
+            notFound("Tarif de livraison non trouvé.");
+        }
 
-    const {
-        shippingMethodId,
-        minWeight,
-        maxWeight,
-        cost
-    } = req.body;
+        const {
+            shippingMethodId,
+            minWeight,
+            maxWeight,
+        } = req.body;
 
-    // Utilise la nouvelle valeur si elle est fournie,
-    // sinon conserve la valeur actuelle.
-    const newMinWeight = minWeight ?? shippingRate.minWeight;
-    const newMaxWeight = maxWeight ?? shippingRate.maxWeight;
+        const newShippingMethodId =
+            shippingMethodId ?? shippingRate.shippingMethodId;
+        const newMinWeight = minWeight ?? shippingRate.minWeight;
+        const newMaxWeight = maxWeight ?? shippingRate.maxWeight;
 
-    if (Number(newMaxWeight) < Number(newMinWeight)) {
-        badRequest(
-            "Le poids maximum doit être supérieur ou égal au poids minimum."
+        if (Number(newMaxWeight) < Number(newMinWeight)) {
+            badRequest(
+                "Le poids maximum doit être supérieur ou égal au poids minimum."
+            );
+        }
+
+        const shippingMethod = await ShippingMethod.findByPk(
+            newShippingMethodId
         );
-    }
-
-    if (shippingMethodId !== undefined) {
-        const shippingMethod = await ShippingMethod.findByPk(shippingMethodId);
 
         if (!shippingMethod) {
             notFound("Mode de livraison non trouvé.");
         }
-    }
 
-    await shippingRate.update(req.body);
+        validateShippingMethod(shippingMethod);
 
-    res.status(200).json(shippingRate);
+        await validateNoOverlappingRate({
+            shippingMethodId: newShippingMethodId,
+            minWeight: newMinWeight,
+            maxWeight: newMaxWeight,
+            excludeId: shippingRateId,
+        });
 
-    }
+        await shippingRate.update(req.body);
 
-}
+        res.status(200).json(shippingRate);
+    },
+};
 
-export { shippingRateController }
+export { shippingRateController };
