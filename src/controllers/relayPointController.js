@@ -68,7 +68,10 @@ export const relayPointController = {
                     : point.address?.street || "",
             relayPointPostalCode: point.address?.postal_code || "",
             relayPointCity: point.address?.city || "",
-            relayPointCountry: point.address?.country_code || "FR",
+            relayPointCountry:
+                point.address?.country_code?.toUpperCase() === "FR"
+                    ? "France"
+                    : point.address?.country_code || "France",
             carrier: point.carrier?.name || "",
             distance: point.distance ?? null,
             openingHours: point.opening_hours || [],
