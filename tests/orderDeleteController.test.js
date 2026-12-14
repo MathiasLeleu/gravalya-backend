@@ -12,6 +12,7 @@ const state = {
     sessionCalls: [],
     refundResponse: { id: "re_test", status: "succeeded" },
     refundShouldFail: false,
+    userEmail: "client@example.com",
 };
 
 const transaction = { id: "transaction-test" };
@@ -36,7 +37,7 @@ const Order = {
 
 const User = {
     findByPk: async () => ({
-        email: "client@example.com",
+        email: state.userEmail,
     }),
 };
 
@@ -161,10 +162,14 @@ mock.module(
 );
 
 let deleteOrder;
+let showOneOrder;
 
 before(async () => {
-    ({ orderController: { deleteOrder } } =
-        await import("../src/controllers/orderController.js"));
+    const { orderController } =
+        await import("../src/controllers/orderController.js");
+
+    deleteOrder = orderController.deleteOrder;
+    showOneOrder = orderController.showOneOrder;
 });
 
 after(() => {
@@ -183,6 +188,7 @@ function prepareTest({
     state.sessionCalls = [];
     state.refundResponse = refundResponse;
     state.refundShouldFail = refundShouldFail;
+    state.userEmail = "client@example.com";
 
     state.orderLines = [
         {
@@ -268,6 +274,23 @@ describe("orderController.deleteOrder - emails Outbox", () => {
 
         assert.equal(state.refundCalls.length, 0);
         assert.equal(state.sessionCalls.length, 0);
+    });
+
+    it("restaure le stock lors d'une annulation EN_PREPARATION", async () => {
+        const { req, res } = prepareTest();
+
+        await deleteOrder(req, res);
+
+        assert.equal(res.statusCode, 200);
+        assert.equal(state.incrementCalls.length, 1);
+
+        const increment = state.incrementCalls[0];
+
+        assert.equal(increment.field, "stockQuantity");
+        assert.equal(increment.options.by, 2);
+        assert.equal(increment.options.where.id, 9);
+        assert.equal(increment.options.where.madeToOrder, false);
+        assert.equal(increment.options.transaction.id, transaction.id);
     });
 
     it("ajoute l'email de remboursement uniquement après succès Stripe", async () => {
@@ -384,5 +407,90 @@ describe("orderController.deleteOrder - emails Outbox", () => {
             state.updateCalls[1].values.refundError,
             "Erreur réseau simulée",
         );
+    });
+
+    it("refuse l'annulation par un autre compte même si son email correspond", async () => {
+        const { req, res } = prepareTest();
+
+        req.user.id = 1;
+        req.user.role = "client";
+        state.order.userId = 2;
+        state.userEmail = "client@example.com";
+
+        await assert.rejects(
+            deleteOrder(req, res),
+            { statusCode: 403 },
+        );
+
+        assert.equal(state.updateCalls.length, 0);
+        assert.equal(state.incrementCalls.length, 0);
+        assert.equal(state.enqueueCalls.length, 0);
+    });
+});
+
+describe("orderController.showOneOrder - autorisations", () => {
+    it("autorise le propriétaire de la commande", async () => {
+        const { req, res } = prepareTest();
+
+        req.user.id = 2;
+        req.user.role = "client";
+
+        await showOneOrder(req, res);
+
+        assert.equal(res.statusCode, 200);
+        assert.equal(res.body.id, 24);
+    });
+
+    it("autorise un utilisateur correspondant à l'email d'une commande invitée", async () => {
+        const { req, res } = prepareTest();
+
+        req.user.id = 1;
+        req.user.role = "client";
+        state.order.userId = null;
+
+        await showOneOrder(req, res);
+
+        assert.equal(res.statusCode, 200);
+        assert.equal(res.body.id, 24);
+    });
+
+    it("refuse un utilisateur dont l'email ne correspond pas", async () => {
+        const { req, res } = prepareTest();
+
+        req.user.id = 1;
+        req.user.role = "client";
+        state.order.userId = null;
+        state.userEmail = "autre@example.com";
+
+        await assert.rejects(
+            showOneOrder(req, res),
+            { statusCode: 403 },
+        );
+    });
+
+    it("refuse un autre compte même si son email correspond à la commande", async () => {
+        const { req, res } = prepareTest();
+
+        req.user.id = 1;
+        req.user.role = "client";
+        state.order.userId = 2;
+        state.userEmail = "client@example.com";
+
+        await assert.rejects(
+            showOneOrder(req, res),
+            { statusCode: 403 },
+        );
+    });
+
+    it("autorise un administrateur", async () => {
+        const { req, res } = prepareTest();
+
+        req.user.id = 99;
+        req.user.role = "admin";
+
+        await showOneOrder(req, res);
+
+        assert.equal(res.statusCode, 200);
+        assert.equal(res.body.id, 24);
     });
 });

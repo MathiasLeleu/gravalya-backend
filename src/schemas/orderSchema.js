@@ -233,8 +233,7 @@ const updateOrderSchema = joi.object({
             'EN_PREPARATION',
             'CONFIRMEE',
             'EXPEDIEE',
-            'LIVREE',
-            'ANNULEE'
+            'LIVREE'
         )
         .messages({
             'any.only': 'Le statut de la commande est invalide'

@@ -21,14 +21,6 @@ function generateOrderNumber() {
     return `CMD-${datePart}-${randomPart}`;
 }
 
-const STATUTS_VALIDES = [
-    "EN_ATTENTE",
-    "CONFIRMEE",
-    "EXPEDIEE",
-    "LIVREE",
-    "ANNULEE"
-];
-
 // Includes standards réutilisés sur tous les endpoints qui renvoient une commande,
 // pour garantir un "shape" de réponse cohérent partout.
 const ORDER_INCLUDES = [
@@ -195,16 +187,31 @@ const orderController = {
     // Get a single order by ID
     async showOneOrder(req, res) {
         const orderId = parseInt(req.params.id);
+
         const order = await Order.findByPk(orderId, {
-            include: ORDER_INCLUDES
+            include: ORDER_INCLUDES,
         });
 
         if (!order) {
             notFound("Commande non trouvée.");
         }
 
-        if (req.user.id !== order.userId && req.user.role !== 'admin') {
-            forbidden("Vous n'êtes pas autorisé à consulter cette commande.");
+        if (req.user.role !== "admin") {
+            const user = await User.findByPk(req.user.id);
+
+            if (!user) {
+                notFound("Utilisateur non trouvé.");
+            }
+
+            const isOwner = order.userId === req.user.id;
+            const isGuestOrderForUser =
+                order.userId === null && order.customerEmail === user.email;
+
+            if (!isOwner && !isGuestOrderForUser) {
+                forbidden(
+                    "Vous n'êtes pas autorisé à consulter cette commande."
+                );
+            }
         }
 
         res.status(200).json(order);
@@ -689,8 +696,13 @@ const orderController = {
                 notFound("Utilisateur non trouvé.");
             }
 
-            // Seul le propriétaire ou un admin peut modifier la commande
-            if (order.userId !== req.user.id && req.user.role !== "admin" && order.customerEmail !== user.email) {
+            // Seul le propriétaire, le propriétaire d'une commande invitée ou un admin peut modifier la commande
+            const isAdmin = req.user.role === "admin";
+            const isOwner = order.userId === req.user.id;
+            const isGuestOrderForUser =
+                order.userId === null && order.customerEmail === user.email;
+
+            if (!isAdmin && !isOwner && !isGuestOrderForUser) {
                 forbidden(
                     "Vous n'êtes pas autorisé à modifier cette commande."
                 );
@@ -786,8 +798,6 @@ const orderController = {
                         "Impossible de réactiver une commande annulée."
                     );
                 }
-
-                order.statut = statut;
             }
 
             // Modification des informations de livraison
@@ -823,19 +833,29 @@ const orderController = {
                 order.shippingPhone = shippingPhone;
             }
 
-            // Annulation : changement de statut et restauration du stock
-            // dans une seule transaction
             if (
-                statut === "ANNULEE" &&
-                previousStatus !== "ANNULEE"
+                statut !== undefined &&
+                statut !== previousStatus &&
+                !(
+                    (previousStatus === "EN_PREPARATION" && statut === "CONFIRMEE") ||
+                    (previousStatus === "CONFIRMEE" && statut === "EXPEDIEE") ||
+                    (previousStatus === "EXPEDIEE" && statut === "LIVREE")
+                )
+            ) {
+                badRequest("Transition de statut invalide.");
+            }
+
+            if (
+                statut === "CONFIRMEE" &&
+                previousStatus === "EN_PREPARATION"
             ) {
                 await sequelize.transaction(async (t) => {
                     const [updatedRows] = await Order.update(
-                        { statut: "ANNULEE" },
+                        { statut: "CONFIRMEE" },
                         {
                             where: {
                                 id: order.id,
-                                statut: previousStatus,
+                                statut: "EN_PREPARATION",
                             },
                             transaction: t,
                         }
@@ -847,36 +867,28 @@ const orderController = {
                         );
                     }
 
-                    const orderWithLines = await Order.findByPk(
-                        order.id,
-                        {
-                            include: [
-                                { association: "orderLines" },
-                            ],
-                            transaction: t,
-                        }
-                    );
+                    const lockedAddressChanged =
+                        (shippingAddress !== undefined &&
+                            shippingAddress !== lockedOrder.shippingAddress) ||
+                        (shippingPostalCode !== undefined &&
+                            shippingPostalCode !== lockedOrder.shippingPostalCode) ||
+                        (shippingCity !== undefined &&
+                            shippingCity !== lockedOrder.shippingCity);
 
-                    if (!orderWithLines) {
-                        notFound("Commande non trouvée.");
+                    if (
+                        shippingMethod.deliveryType === "Point relais" &&
+                        lockedAddressChanged &&
+                        !relayPoint
+                    ) {
+                        badRequest(
+                            "Un nouveau point relais est requis lorsque l'adresse de livraison est modifiée."
+                        );
                     }
 
-                    for (const line of orderWithLines.orderLines) {
-                        await Product.increment("stockQuantity", {
-                            by: line.quantity,
-                            where: {
-                                id: line.productId,
-                                madeToOrder: false,
-                            },
-                            transaction: t,
-                        });
-                    }
-
-                    // Mise en attente de l'email d'annulation
                     await enqueueEmail({
-                        eventKey: `commande-annulee-${order.id}`,
+                        eventKey: `commande-confirmee-${order.id}`,
                         orderId: order.id,
-                        eventType: "COMMANDE_ANNULEE",
+                        eventType: "COMMANDE_CONFIRMEE",
                         recipientEmail: order.customerEmail,
                         payload: {
                             orderNumber: order.orderNumber,
@@ -884,40 +896,7 @@ const orderController = {
                         transaction: t,
                     });
                 });
-                } else if (
-                    statut === "CONFIRMEE" &&
-                    previousStatus === "EN_PREPARATION"
-                ) {
-                    await sequelize.transaction(async (t) => {
-                        const [updatedRows] = await Order.update(
-                            { statut: "CONFIRMEE" },
-                            {
-                                where: {
-                                    id: order.id,
-                                    statut: "EN_PREPARATION",
-                                },
-                                transaction: t,
-                            }
-                        );
-
-                        if (updatedRows === 0) {
-                            conflict(
-                                "Cette commande a déjà été modifiée. Actualisez les données."
-                            );
-                        }
-
-                        await enqueueEmail({
-                            eventKey: `commande-confirmee-${order.id}`,
-                            orderId: order.id,
-                            eventType: "COMMANDE_CONFIRMEE",
-                            recipientEmail: order.customerEmail,
-                            payload: {
-                                orderNumber: order.orderNumber,
-                            },
-                            transaction: t,
-                        });
-                    });
-                                } else if (
+            } else if (
                 statut === "EXPEDIEE" &&
                 previousStatus === "CONFIRMEE"
             ) {
@@ -986,40 +965,121 @@ const orderController = {
                     });
                 });
             } else {
-                await order.save();
-            }
-
-            if (relayPoint) {
-                const orderRelayPoint = await OrderRelayPoint.findOne({
-                    where: {
-                        orderId: order.id,
-                    },
-                });
-
-                if (orderRelayPoint) {
-                    orderRelayPoint.relayPointId = relayPoint.relayPointId;
-                    orderRelayPoint.relayPointName = relayPoint.relayPointName;
-                    orderRelayPoint.relayPointAddress = relayPoint.relayPointAddress;
-                    orderRelayPoint.relayPointPostalCode = relayPoint.relayPointPostalCode;
-                    orderRelayPoint.relayPointCity = relayPoint.relayPointCity;
-                    orderRelayPoint.relayPointCountry =
-                        relayPoint.relayPointCountry || "France";
-
-                    await orderRelayPoint.save();
-                } else {
-                    await OrderRelayPoint.create({
-                        orderId: order.id,
-                        relayPointId: relayPoint.relayPointId,
-                        relayPointName: relayPoint.relayPointName,
-                        relayPointAddress: relayPoint.relayPointAddress,
-                        relayPointPostalCode: relayPoint.relayPointPostalCode,
-                        relayPointCity: relayPoint.relayPointCity,
-                        relayPointCountry:
-                            relayPoint.relayPointCountry || "France",
+                await sequelize.transaction(async (t) => {
+                    const lockedOrder = await Order.findByPk(orderId, {
+                        transaction: t,
+                        lock: {
+                            level: t.LOCK.UPDATE,
+                            of: Order,
+                        },
                     });
-                }
-            }
 
+                    if (
+                        !lockedOrder ||
+                        lockedOrder.statut !== order.statut
+                    ) {
+                        conflict(
+                            "Cette commande a déjà été modifiée. Actualisez les données."
+                        );
+                    }
+
+                    const lockedAddressChanged =
+                        (shippingAddress !== undefined &&
+                            shippingAddress !== lockedOrder.shippingAddress) ||
+                        (shippingPostalCode !== undefined &&
+                            shippingPostalCode !== lockedOrder.shippingPostalCode) ||
+                        (shippingCity !== undefined &&
+                            shippingCity !== lockedOrder.shippingCity);
+
+                    if (
+                        shippingMethod.deliveryType === "Point relais" &&
+                        lockedAddressChanged &&
+                        !relayPoint
+                    ) {
+                        badRequest(
+                            "Un nouveau point relais est requis lorsque l'adresse de livraison est modifiée."
+                        );
+                    }
+
+                    if (infosLivraisonModifiees) {
+                        if (lockedOrder.statut !== "EN_ATTENTE") {
+                            badRequest(
+                                "Impossible de modifier les informations de livraison d'une commande qui n'est plus en attente."
+                            );
+                        }
+
+                        lockedOrder.shippingFirstName = shippingFirstName !== undefined
+                            ? shippingFirstName
+                            : lockedOrder.shippingFirstName;
+
+                        lockedOrder.shippingLastName = shippingLastName !== undefined
+                            ? shippingLastName
+                            : lockedOrder.shippingLastName;
+
+                        lockedOrder.shippingCountry = shippingCountry !== undefined
+                            ? shippingCountry
+                            : lockedOrder.shippingCountry;
+
+                        lockedOrder.shippingAddress = shippingAddress !== undefined
+                            ? shippingAddress
+                            : lockedOrder.shippingAddress;
+
+                        lockedOrder.shippingAddress2 = shippingAddress2 !== undefined
+                            ? shippingAddress2
+                            : lockedOrder.shippingAddress2;
+
+                        lockedOrder.shippingPostalCode = shippingPostalCode !== undefined
+                            ? shippingPostalCode
+                            : lockedOrder.shippingPostalCode;
+
+                        lockedOrder.shippingCity = shippingCity !== undefined
+                            ? shippingCity
+                            : lockedOrder.shippingCity;
+
+                        lockedOrder.shippingPhone = shippingPhone !== undefined
+                            ? shippingPhone
+                            : lockedOrder.shippingPhone;
+
+                        await lockedOrder.save({
+                            transaction: t,
+                        });
+                    }
+
+                    if (relayPoint) {
+                        const orderRelayPoint = await OrderRelayPoint.findOne({
+                            where: {
+                                orderId: lockedOrder.id,
+                            },
+                            transaction: t,
+                        });
+
+                        const relayPointData = {
+                            relayPointId: relayPoint.relayPointId,
+                            relayPointName: relayPoint.relayPointName,
+                            relayPointAddress: relayPoint.relayPointAddress,
+                            relayPointPostalCode: relayPoint.relayPointPostalCode,
+                            relayPointCity: relayPoint.relayPointCity,
+                            relayPointCountry: relayPoint.relayPointCountry || "France",
+                        };
+
+                        if (orderRelayPoint) {
+                            await orderRelayPoint.update(relayPointData, {
+                                transaction: t,
+                            });
+                        } else {
+                            await OrderRelayPoint.create(
+                                {
+                                    orderId: lockedOrder.id,
+                                    ...relayPointData,
+                                },
+                                {
+                                    transaction: t,
+                                }
+                            );
+                        }
+                    }
+                });
+            }
             const updatedOrder = await Order.findByPk(order.id, {
                 include: ORDER_INCLUDES,
             });
@@ -1045,12 +1105,13 @@ const orderController = {
             notFound("Utilisateur non trouvé.");
         }
 
-        // Seul le propriétaire ou un admin peut annuler la commande
-        if (
-            req.user.role !== "admin" &&
-            order.userId !== req.user.id &&
-            order.customerEmail !== user.email
-        ) {
+        // Seul le propriétaire, le propriétaire d'une commande invitée ou un admin peut annuler la commande
+        const isAdmin = req.user.role === "admin";
+        const isOwner = order.userId === req.user.id;
+        const isGuestOrderForUser =
+            order.userId === null && order.customerEmail === user.email;
+
+        if (!isAdmin && !isOwner && !isGuestOrderForUser) {
             forbidden("Vous n'êtes pas autorisé à annuler cette commande.");
         }
 

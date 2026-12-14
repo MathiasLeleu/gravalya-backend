@@ -10,12 +10,37 @@ const state = {
     enqueueCalls: [],
     updatedRows: 1,
     transactionCalls: 0,
+    lockedOrderFindOptions: null,
+    lockedOrderOverrides: null,
+    relayPoint: null,
+    relayPointFindOptions: null,
+    relayPointCreateCalls: [],
+    relayPointCreateError: null,
+    deliveryType: "Domicile",
 };
 
-const transaction = { id: "transaction-test" };
+const transaction = {
+    id: "transaction-test",
+    LOCK: {
+        UPDATE: "UPDATE",
+    },
+};
 
 const Order = {
     findByPk: async (id, options) => {
+        if (options?.transaction) {
+            state.lockedOrderFindOptions = options;
+
+            return {
+                ...state.order,
+                ...state.lockedOrderOverrides,
+                save: async (saveOptions) => {
+                    state.orderSaveOptions = saveOptions;
+                },
+                update: async () => {},
+            };
+        }
+
         if (options?.include) {
             return {
                 ...state.order,
@@ -41,8 +66,20 @@ const User = {
 const OrderLine = {};
 
 const OrderRelayPoint = {
-    findOne: async () => null,
-    create: async () => ({}),
+    findOne: async (options) => {
+        state.relayPointFindOptions = options;
+        return state.relayPoint;
+    },
+
+    create: async (values, options) => {
+        state.relayPointCreateCalls.push({ values, options });
+
+        if (state.relayPointCreateError) {
+            throw state.relayPointCreateError;
+        }
+
+        return {};
+    },
 };
 
 const Product = {
@@ -53,7 +90,7 @@ const Product = {
 
 const ShippingMethod = {
     findByPk: async () => ({
-        deliveryType: "Domicile",
+        deliveryType: state.deliveryType,
     }),
 };
 
@@ -156,6 +193,15 @@ function prepareTest({
     state.enqueueCalls = [];
     state.updatedRows = updatedRows;
     state.transactionCalls = 0;
+    state.lockedOrderFindOptions = null;
+    state.lockedOrderOverrides = null;
+
+    state.relayPoint = null;
+    state.relayPointFindOptions = null;
+    state.relayPointCreateCalls = [];
+    state.relayPointCreateError = null;
+    state.orderSaveOptions = null;
+    state.deliveryType = "Domicile";
 
     state.orderLines = [
         {
@@ -174,7 +220,9 @@ function prepareTest({
         sendcloudTrackingNumber: "TRACK-123",
         sendcloudTrackingUrl: "https://tracking.example.com/TRACK-123",
 
-        async save() {},
+        async save(options) {
+            state.orderSaveOptions = options;
+        },
     };
 
     const req = {
@@ -208,16 +256,6 @@ function prepareTest({
 
 describe("orderController.updateOrder - emails Outbox", () => {
     const scenarios = [
-        {
-            name: "annulation",
-            previousStatus: "EN_ATTENTE",
-            nextStatus: "ANNULEE",
-            eventType: "COMMANDE_ANNULEE",
-            eventKey: "commande-annulee-24",
-            payload: {
-                orderNumber: "CMD-TEST",
-            },
-        },
         {
             name: "confirmation",
             previousStatus: "EN_PREPARATION",
@@ -275,23 +313,123 @@ describe("orderController.updateOrder - emails Outbox", () => {
         });
     }
 
-    it("restaure le stock lors d'une annulation", async () => {
+    it("enregistre la commande et le point relais dans la même transaction", async () => {
         const { req, res } = prepareTest({
             previousStatus: "EN_ATTENTE",
-            nextStatus: "ANNULEE",
         });
+
+        state.deliveryType = "Point relais";
+
+        req.body = {
+            relayPoint: {
+                relayPointId: "RELAY-123",
+                relayPointName: "Point relais test",
+                relayPointAddress: "10 rue du Test",
+                relayPointPostalCode: "75001",
+                relayPointCity: "Paris",
+                relayPointCountry: "France",
+            },
+        };
 
         await updateOrder(req, res);
 
-        assert.equal(state.incrementCalls.length, 1);
+        assert.equal(res.statusCode, 200);
+        assert.equal(state.transactionCalls, 1);
 
-        const increment = state.incrementCalls[0];
+        assert.ok(state.lockedOrderFindOptions);
+        assert.equal(
+            state.lockedOrderFindOptions.transaction,
+            transaction
+        );
+        assert.equal(
+            state.lockedOrderFindOptions.lock.level,
+            transaction.LOCK.UPDATE
+        );
+        assert.equal(
+            state.lockedOrderFindOptions.lock.of,
+            Order
+        );
 
-        assert.equal(increment.field, "stockQuantity");
-        assert.equal(increment.options.by, 2);
-        assert.equal(increment.options.where.id, 9);
-        assert.equal(increment.options.where.madeToOrder, false);
-        assert.equal(increment.options.transaction, transaction);
+        assert.equal(state.orderSaveOptions.transaction, transaction);
+        assert.equal(state.relayPointFindOptions.transaction, transaction);
+
+        assert.equal(state.relayPointCreateCalls.length, 1);
+        assert.equal(
+            state.relayPointCreateCalls[0].options.transaction,
+            transaction
+        );
+    });
+
+    it("exige un nouveau point relais si l'adresse change avant le verrouillage", async () => {
+        const { req, res } = prepareTest({
+            previousStatus: "EN_ATTENTE",
+        });
+
+        state.deliveryType = "Point relais";
+        state.order.shippingAddress = "1 rue initiale";
+
+        // Une autre requête a modifié l'adresse avant l'obtention du verrou.
+        state.lockedOrderOverrides = {
+            shippingAddress: "2 rue modifiée simultanément",
+        };
+
+        // Cette requête utilise encore l'ancienne adresse.
+        req.body = {
+            shippingAddress: "1 rue initiale",
+        };
+
+        await assert.rejects(
+            updateOrder(req, res),
+            { statusCode: 400 }
+        );
+
+        assert.equal(state.transactionCalls, 1);
+        assert.ok(state.lockedOrderFindOptions);
+        assert.equal(state.orderSaveOptions, null);
+        assert.equal(state.relayPointFindOptions, null);
+        assert.equal(state.relayPointCreateCalls.length, 0);
+    });
+
+    it("échoue si l'enregistrement du point relais échoue", async () => {
+        const { req, res } = prepareTest({
+            previousStatus: "EN_ATTENTE",
+        });
+
+        state.deliveryType = "Point relais";
+        state.relayPointCreateError = new Error(
+            "Erreur simulée lors de la création du point relais"
+        );
+
+        req.body = {
+            relayPoint: {
+                relayPointId: "RELAY-123",
+                relayPointName: "Point relais test",
+                relayPointAddress: "10 rue du Test",
+                relayPointPostalCode: "75001",
+                relayPointCity: "Paris",
+                relayPointCountry: "France",
+            },
+        };
+
+        await assert.rejects(
+            updateOrder(req, res),
+            /Erreur simulée lors de la création du point relais/
+        );
+
+        assert.equal(state.transactionCalls, 1);
+        assert.ok(state.lockedOrderFindOptions);
+        assert.equal(state.lockedOrderFindOptions.transaction, transaction);
+        assert.equal(
+            state.lockedOrderFindOptions.lock.level,
+            transaction.LOCK.UPDATE
+        );
+        assert.equal(state.lockedOrderFindOptions.lock.of, Order);
+        assert.equal(state.orderSaveOptions.transaction, transaction);
+        assert.equal(state.relayPointCreateCalls.length, 1);
+        assert.equal(
+            state.relayPointCreateCalls[0].options.transaction,
+            transaction
+        );
     });
 
     it("n'ajoute aucun email si la mise à jour SQL échoue", async () => {
@@ -309,4 +447,63 @@ describe("orderController.updateOrder - emails Outbox", () => {
         assert.equal(state.enqueueCalls.length, 0);
         assert.equal(state.transactionCalls, 1);
     });
+
+    it("refuse la modification par un autre compte même si son email correspond", async () => {
+        const { req, res } = prepareTest({
+            previousStatus: "CONFIRMEE",
+            nextStatus: "EXPEDIEE",
+        });
+
+        req.user.id = 1;
+        req.user.role = "client";
+
+        state.order.userId = 2;
+
+        await assert.rejects(
+            updateOrder(req, res),
+            { statusCode: 403 },
+        );
+
+        assert.equal(state.transactionCalls, 0);
+        assert.equal(state.updateCalls.length, 0);
+        assert.equal(state.enqueueCalls.length, 0);
+    });
+
+    const invalidTransitions = [
+        {
+            name: "EN_ATTENTE vers LIVREE",
+            previousStatus: "EN_ATTENTE",
+            nextStatus: "LIVREE",
+        },
+        {
+            name: "EN_PREPARATION vers EXPEDIEE",
+            previousStatus: "EN_PREPARATION",
+            nextStatus: "EXPEDIEE",
+        },
+        {
+            name: "CONFIRMEE vers LIVREE",
+            previousStatus: "CONFIRMEE",
+            nextStatus: "LIVREE",
+        },
+        {
+            name: "ANNULEE vers CONFIRMEE",
+            previousStatus: "ANNULEE",
+            nextStatus: "CONFIRMEE",
+        },
+    ];
+
+    for (const scenario of invalidTransitions) {
+        it(`refuse la transition ${scenario.name}`, async () => {
+            const { req, res } = prepareTest(scenario);
+
+            await assert.rejects(
+                updateOrder(req, res),
+                { statusCode: 400 },
+            );
+
+            assert.equal(state.transactionCalls, 0);
+            assert.equal(state.updateCalls.length, 0);
+            assert.equal(state.enqueueCalls.length, 0);
+        });
+    };
 });
