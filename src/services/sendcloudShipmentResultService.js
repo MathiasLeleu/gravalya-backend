@@ -50,6 +50,7 @@ const sendcloudShipmentResultService = {
             labelUrl:
                 label?.link ||
                 label?.url ||
+                parcel?.label_file ||
                 null,
         };
     },

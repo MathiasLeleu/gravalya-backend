@@ -20,7 +20,7 @@ const sendcloudShipmentPayloadService = {
             );
         }
 
-        if (order.statut !== "CONFIRMEE") {
+        if (!["CONFIRMEE", "EN_PREPARATION"].includes(order.statut)) {
             throw new Error(
                 "Seule une commande confirmée peut être expédiée."
             );

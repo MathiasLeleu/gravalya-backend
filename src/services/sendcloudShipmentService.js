@@ -113,7 +113,7 @@ const sendcloudShipmentService = {
             throw new ValidationError("Commande introuvable.");
         }
 
-        if (order.statut !== "CONFIRMEE") {
+        if (!["CONFIRMEE", "EN_PREPARATION"].includes(order.statut)) {
             throw new ValidationError(
                 "Seule une commande confirmée peut être relancée."
             );
@@ -161,7 +161,7 @@ const sendcloudShipmentService = {
                 throw new Error("Commande introuvable.");
             }
 
-            if (order.statut !== "CONFIRMEE") {
+            if (!["CONFIRMEE", "EN_PREPARATION"].includes(order.statut)) {
                 throw new Error(
                     "Seule une commande confirmée peut être expédiée."
                 );
@@ -216,7 +216,7 @@ const sendcloudShipmentService = {
                 throw new Error("Commande introuvable.");
             }
 
-            if (order.statut !== "CONFIRMEE") {
+            if (!["CONFIRMEE", "EN_PREPARATION"].includes(order.statut)) {
                 throw new Error(
                     "Seule une commande confirmée peut être expédiée."
                 );

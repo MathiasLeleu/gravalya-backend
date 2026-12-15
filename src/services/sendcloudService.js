@@ -142,6 +142,46 @@ const sendcloudService = {
 
         return data;
     },
+
+    async getShipmentLabel(parcelId) {
+        if (
+            parcelId === undefined ||
+            parcelId === null ||
+            String(parcelId).trim() === ""
+        ) {
+            throw new Error("Identifiant de colis Sendcloud invalide.");
+        }
+
+        const credentials = Buffer.from(
+            `${process.env.SENDCLOUD_PUBLIC_KEY}:${process.env.SENDCLOUD_PRIVATE_KEY}`
+        ).toString("base64");
+
+        const response = await fetch(
+            `https://panel.sendcloud.sc/api/v3/parcels/${encodeURIComponent(String(parcelId))}/documents/label`,
+            {
+                method: "GET",
+                headers: {
+                    Authorization: `Basic ${credentials}`,
+                    Accept: "application/pdf",
+                },
+            }
+        );
+
+        if (!response.ok) {
+            const errorText = await response.text();
+
+            const error = new Error(
+                `Erreur Sendcloud lors du téléchargement de l'étiquette (HTTP ${response.status}).`
+            );
+
+            error.status = response.status;
+            error.details = errorText;
+
+            throw error;
+        }
+
+        return Buffer.from(await response.arrayBuffer());
+    },
     
     async getShippingOptions({
         postalCode,

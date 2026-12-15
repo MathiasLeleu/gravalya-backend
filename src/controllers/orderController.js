@@ -143,6 +143,53 @@ const orderController = {
         });
     },
 
+    // Télécharger l'étiquette PDF d'une expédition Sendcloud
+    async downloadSendcloudLabel(req, res) {
+        const orderId = Number(req.params.id);
+
+        if (!Number.isSafeInteger(orderId) || orderId <= 0) {
+            badRequest("Identifiant de commande invalide.");
+        }
+
+        const order = await Order.findByPk(orderId);
+
+        if (!order) {
+            notFound("Commande introuvable.");
+        }
+
+        if (!order.sendcloudParcelId) {
+            notFound("Aucun colis Sendcloud enregistré pour cette commande.");
+        }
+
+        const pdf = await sendcloudService.getShipmentLabel(
+            order.sendcloudParcelId
+        );
+
+        res.setHeader("Content-Type", "application/pdf");
+        res.setHeader(
+            "Content-Disposition",
+            `attachment; filename="etiquette-${order.orderNumber}.pdf"`
+        );
+
+        return res.status(200).send(pdf);
+    },
+
+    // Créer une première expédition Sendcloud
+    async createSendcloudShipment(req, res) {
+        const orderId = Number(req.params.id);
+
+        if (!Number.isSafeInteger(orderId) || orderId <= 0) {
+            badRequest("Identifiant de commande invalide.");
+        }
+
+        const result = await sendcloudShipmentService.createForOrder(orderId);
+
+        return res.status(200).json({
+            message: "Traitement de la création Sendcloud effectué.",
+            result,
+        });
+    },
+
     // Relancer la création d'une expédition Sendcloud après un échec
     async retrySendcloudShipment(req, res) {
         const orderId = Number(req.params.id);

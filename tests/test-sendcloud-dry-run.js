@@ -13,7 +13,7 @@ const state = {
     order: {
         id: 999,
         orderNumber: "CMD-TEST-SENDCLOUD",
-        statut: "CONFIRMEE",
+        statut: "EN_PREPARATION",
         sendcloudShipmentId: null,
         shippingMethod: {
             name: "Colissimo",

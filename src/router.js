@@ -46,7 +46,9 @@ router.delete('/users/:id', authMiddleware, cw(userController.deleteUser)); // A
 
 // ORDER
 router.get('/orders', authMiddleware, adminMiddleware, cw(orderController.showAllOrders)); // ADMIN
+router.post("/admin/orders/:id/sendcloud/create", authMiddleware, adminMiddleware, cw(orderController.createSendcloudShipment));
 router.post("/admin/orders/:id/sendcloud/refresh", authMiddleware, adminMiddleware, cw(orderController.refreshSendcloudShipment));
+router.get("/admin/orders/:id/sendcloud/label", authMiddleware, adminMiddleware, cw(orderController.downloadSendcloudLabel));
 router.post("/admin/orders/:id/sendcloud/retry", authMiddleware, adminMiddleware, cw(orderController.retrySendcloudShipment));
 router.get('/orders/me', authMiddleware, cw(orderController.showMyOrders)); // ORDER OWNER
 router.get('/orders/:id', authMiddleware, cw(orderController.showOneOrder)); // ADMIN + ORDER OWNER
