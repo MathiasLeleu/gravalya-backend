@@ -83,6 +83,10 @@ const sendcloudShipmentService = {
                 lockedOrder.sendcloudLabelUrl = result.labelUrl;
             }
 
+            if (result.status === "ANNULEE") {
+                lockedOrder.sendcloudStatus = "ANNULEE";
+            }
+
             await lockedOrder.save({ transaction });
 
             return {

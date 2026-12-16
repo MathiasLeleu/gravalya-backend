@@ -32,6 +32,7 @@ assert.deepEqual(readyResult, {
     trackingNumber: "TEST123456",
     trackingUrl: "https://example.com/tracking/TEST123456",
     labelUrl: "https://example.com/label-test.pdf",
+    status: null,
 });
 
 console.log("✅ Expédition avec étiquette et suivi disponibles.");
@@ -60,6 +61,7 @@ assert.deepEqual(pendingResult, {
     trackingNumber: null,
     trackingUrl: null,
     labelUrl: null,
+    status: null,
 });
 
 console.log(
@@ -67,7 +69,30 @@ console.log(
     "étiquette et suivi absents."
 );
 
-// Cas 3 : une réponse sans identifiant d'expédition doit échouer.
+// Cas 3 : une expédition annulée chez Sendcloud.
+const cancelledResponse = {
+    data: {
+        id: 111222,
+        parcels: [
+            {
+                id: 333444,
+                status: {
+                    code: "CANCELLED",
+                    message: "Cancelled",
+                },
+            },
+        ],
+    },
+};
+
+const cancelledResult =
+    sendcloudShipmentResultService.extract(cancelledResponse);
+
+assert.equal(cancelledResult.status, "ANNULEE");
+
+console.log("✅ Annulation Sendcloud correctement détectée.");
+
+// Cas 4 : une réponse sans identifiant d'expédition doit échouer.
 assert.throws(
     () => sendcloudShipmentResultService.extract({ data: {} }),
     /identifiant d'expédition/i,

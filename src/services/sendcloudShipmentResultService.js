@@ -52,6 +52,11 @@ const sendcloudShipmentResultService = {
                 label?.url ||
                 parcel?.label_file ||
                 null,
+
+            status:
+                parcel?.status?.code === "CANCELLED"
+                    ? "ANNULEE"
+                    : null,
         };
     },
 };

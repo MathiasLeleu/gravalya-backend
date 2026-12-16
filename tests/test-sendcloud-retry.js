@@ -510,6 +510,42 @@ test(
 );
 
 test(
+    "le rafraîchissement détecte une expédition annulée chez Sendcloud",
+    async () => {
+        resetState({
+            refreshResponse: {
+                data: {
+                    id: 654321,
+                    parcels: [
+                        {
+                            id: 987654,
+                            status: {
+                                code: "CANCELLED",
+                                message: "Cancelled",
+                            },
+                        },
+                    ],
+                },
+            },
+            existingOrderValues: {
+                sendcloudShipmentId: "654321",
+                sendcloudStatus: "CREEE",
+            },
+        });
+
+        const result =
+            await service.refreshShipmentForOrder(999);
+
+        assert.equal(result.action, "REFRESHED");
+        assert.equal(state.order.sendcloudStatus, "ANNULEE");
+        assert.equal(state.refreshCalls, 1);
+        assert.equal(state.createCalls, 0);
+
+        console.log("✅ Annulation Sendcloud enregistrée dans la commande.");
+    },
+);
+
+test(
     "le rafraîchissement conserve les informations si Sendcloud est encore en attente",
     async () => {
         resetState({
