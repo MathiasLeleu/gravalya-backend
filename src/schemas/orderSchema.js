@@ -160,15 +160,16 @@ const createOrderSchema = joi.object({
         }),
 
     relayPoint: joi.object({
-        relayPointId: joi.number()
-            .integer()
-            .positive()
+        relayPointId: joi.string()
+            .trim()
+            .min(1)
+            .max(50)
             .required()
             .messages({
-                'number.base': 'L\'ID du point relais doit être un nombre',
-                'number.integer': 'L\'ID du point relais doit être un entier',
-                'number.positive': 'L\'ID du point relais doit être positif',
-                'any.required': 'L\'ID du point relais est requis'
+                'string.base': "L'ID du point relais doit être une chaîne de caractères",
+                'string.empty': "L'ID du point relais est requis",
+                'string.max': "L'ID du point relais ne peut pas dépasser 50 caractères",
+                'any.required': "L'ID du point relais est requis"
             }),
 
         relayPointName: joi.string()
@@ -311,9 +312,10 @@ const updateOrderSchema = joi.object({
             'string.pattern.base': 'Le numéro de téléphone est invalide'
         }),
         relayPoint: joi.object({
-            relayPointId: joi.number()
-                .integer()
-                .positive()
+            relayPointId: joi.string()
+                .trim()
+                .min(1)
+                .max(50)
                 .required(),
 
             relayPointName: joi.string()

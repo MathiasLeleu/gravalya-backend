@@ -7,7 +7,6 @@ const state = {
     products: [],
     shippingMethod: null,
     shippingRate: null,
-    sendcloudOptions: [],
     orderCreates: [],
     orderLineCreates: [],
     relayPointCreates: [],
@@ -93,7 +92,7 @@ const sendcloudService = {
         state.sendcloudCalls.push(params);
 
         return {
-            data: state.sendcloudOptions,
+            data: [],
         };
     },
 };
@@ -170,7 +169,6 @@ beforeEach(() => {
     state.products = [];
     state.shippingMethod = null;
     state.shippingRate = null;
-    state.sendcloudOptions = [];
     state.orderCreates = [];
     state.orderLineCreates = [];
     state.relayPointCreates = [];
@@ -191,7 +189,7 @@ describe("orderController.createOrder", () => {
         body: {
             items: [{ productId: 1, quantity: 1 }],
             customerEmail: "client@example.com",
-            shippingMethodId: 1,
+            shippingMethodId: 6,
             shippingFirstName: "Jean",
             shippingLastName: "Dupont",
             shippingCountry: "France",
@@ -219,8 +217,7 @@ describe("orderController.createOrder", () => {
     it("refuse une clé d'idempotence invalide", async () => {
         const req = makeRequest();
         req.get = () => "invalid";
-
-        await assert.rejects(
+                await assert.rejects(
             createOrder(req, makeResponse()),
             { statusCode: 400 },
         );
@@ -288,7 +285,9 @@ describe("orderController.createOrder", () => {
 
     it("refuse un produit inexistant", async () => {
         state.shippingMethod = {
-            name: "Colissimo",
+            id: 6,
+            name: "Mondial Relay",
+            carrier: "Mondial Relay",
             deliveryType: "Domicile",
         };
 
@@ -300,7 +299,9 @@ describe("orderController.createOrder", () => {
 
     it("refuse un produit inactif", async () => {
         state.shippingMethod = {
-            name: "Colissimo",
+            id: 6,
+            name: "Mondial Relay",
+            carrier: "Mondial Relay",
             deliveryType: "Domicile",
         };
 
@@ -323,7 +324,9 @@ describe("orderController.createOrder", () => {
 
     it("refuse une commande lorsque le stock est insuffisant", async () => {
         state.shippingMethod = {
-            name: "Colissimo",
+            id: 6,
+            name: "Mondial Relay",
+            carrier: "Mondial Relay",
             deliveryType: "Domicile",
         };
 
@@ -346,7 +349,9 @@ describe("orderController.createOrder", () => {
 
     it("refuse une couleur qui ne fait pas partie des options du produit", async () => {
         state.shippingMethod = {
-            name: "Colissimo",
+            id: 6,
+            name: "Mondial Relay",
+            carrier: "Mondial Relay",
             deliveryType: "Domicile",
         };
 
@@ -381,11 +386,17 @@ describe("orderController.createOrder", () => {
 
     it("accepte et normalise une couleur valide", async () => {
         state.shippingMethod = {
-            name: "Colissimo",
+            id: 6,
+            name: "Mondial Relay",
+            carrier: "Mondial Relay",
             deliveryType: "Domicile",
         };
 
-        state.products = [{
+        state.shippingRate = {
+            id: 42,
+            cost: "4.99",
+        };
+                state.products = [{
             id: 1,
             name: "Produit personnalisé",
             active: true,
@@ -401,22 +412,11 @@ describe("orderController.createOrder", () => {
             },
         }];
 
-        state.sendcloudOptions = [{
-            code: "colissimo:home/fr",
-            quotes: [{
-                price: {
-                    total: {
-                        value: "5.90",
-                    },
-                },
-            }],
-        }];
 
         const res = makeResponse();
 
         await createOrder(
             makeRequest({
-                shippingOptionCode: "colissimo:home/fr",
                 items: [{
                     productId: 1,
                     quantity: 1,
@@ -438,7 +438,9 @@ describe("orderController.createOrder", () => {
 
     it("refuse une commande lorsque le texte personnalisé obligatoire est absent", async () => {
         state.shippingMethod = {
-            name: "Colissimo",
+            id: 6,
+            name: "Mondial Relay",
+            carrier: "Mondial Relay",
             deliveryType: "Domicile",
         };
 
@@ -480,7 +482,9 @@ describe("orderController.createOrder", () => {
 
     it("refuse un texte personnalisé qui dépasse la longueur maximale", async () => {
         state.shippingMethod = {
-            name: "Colissimo",
+            id: 6,
+            name: "Mondial Relay",
+            carrier: "Mondial Relay",
             deliveryType: "Domicile",
         };
 
@@ -522,8 +526,15 @@ describe("orderController.createOrder", () => {
 
     it("accepte et normalise un texte personnalisé valide", async () => {
         state.shippingMethod = {
-            name: "Colissimo",
+            id: 6,
+            name: "Mondial Relay",
+            carrier: "Mondial Relay",
             deliveryType: "Domicile",
+        };
+
+        state.shippingRate = {
+            id: 42,
+            cost: "4.99",
         };
 
         state.products = [{
@@ -546,22 +557,11 @@ describe("orderController.createOrder", () => {
             },
         }];
 
-        state.sendcloudOptions = [{
-            code: "colissimo:home/fr",
-            quotes: [{
-                price: {
-                    total: {
-                        value: "5.90",
-                    },
-                },
-            }],
-        }];
 
         const res = makeResponse();
 
         await createOrder(
             makeRequest({
-                shippingOptionCode: "colissimo:home/fr",
                 items: [{
                     productId: 1,
                     quantity: 1,
@@ -575,15 +575,16 @@ describe("orderController.createOrder", () => {
 
         assert.equal(res.statusCode, 201);
 
-        assert.deepEqual(
-            state.orderLineCreates[0].values[0].customization,
+        assert.deepEqual(            state.orderLineCreates[0].values[0].customization,
             { text: "Joyeux anniversaire" },
         );
     });
 
     it("refuse les champs de personnalisation inconnus", async () => {
         state.shippingMethod = {
-            name: "Colissimo",
+            id: 6,
+            name: "Mondial Relay",
+            carrier: "Mondial Relay",
             deliveryType: "Domicile",
         };
 
@@ -619,7 +620,9 @@ describe("orderController.createOrder", () => {
 
     it("refuse une personnalisation envoyée sous forme de tableau", async () => {
         state.shippingMethod = {
-            name: "Colissimo",
+            id: 6,
+            name: "Mondial Relay",
+            carrier: "Mondial Relay",
             deliveryType: "Domicile",
         };
 
@@ -678,8 +681,15 @@ describe("orderController.createOrder", () => {
 
     it("accepte deux lignes du même produit avec des personnalisations différentes", async () => {
         state.shippingMethod = {
-            name: "Colissimo",
+            id: 6,
+            name: "Mondial Relay",
+            carrier: "Mondial Relay",
             deliveryType: "Domicile",
+        };
+
+        state.shippingRate = {
+            id: 42,
+            cost: "4.99",
         };
 
         state.products = [
@@ -698,33 +708,8 @@ describe("orderController.createOrder", () => {
             },
         ];
 
-        state.sendcloudOptions = [
-            {
-                code: "colissimo:home/fr",
-                shipping_method: {
-                    name: "Colissimo",
-                },
-                quotes: [{ price: 5 }],
-            },
-        ];
-
-        state.sendcloudOptions = [
-            {
-                code: "colissimo:home/fr",
-                quotes: [
-                    {
-                        price: {
-                            total: {
-                                value: "5.00",
-                            },
-                        },
-                    },
-                ],
-            },
-        ];
 
         const req = makeRequest({
-            shippingOptionCode: "colissimo:home/fr",
             items: [
                 {
                     productId: 1,
@@ -755,7 +740,9 @@ describe("orderController.createOrder", () => {
 
     it("refuse une livraison en point relais sans point relais fourni", async () => {
         state.shippingMethod = {
-            name: "Colissimo",
+            id: 7,
+            name: "Mondial Relay",
+            carrier: "Mondial Relay",
             deliveryType: "Point relais",
         };
 
@@ -768,10 +755,10 @@ describe("orderController.createOrder", () => {
             price: 10,
             weight: 100,
             customizationOptions: {},
-        }];
+                    }];
 
         await assert.rejects(
-            createOrder(makeRequest(), makeResponse()),
+            createOrder(makeRequest({ shippingMethodId: 7 }), makeResponse()),
             { statusCode: 400 },
         );
 
@@ -780,7 +767,9 @@ describe("orderController.createOrder", () => {
 
     it("refuse un point relais pour une livraison à domicile", async () => {
         state.shippingMethod = {
-            name: "Colissimo",
+            id: 6,
+            name: "Mondial Relay",
+            carrier: "Mondial Relay",
             deliveryType: "Domicile",
         };
 
@@ -814,9 +803,11 @@ describe("orderController.createOrder", () => {
         assert.equal(state.orderCreates.length, 0);
     });
 
-    it("refuse un code Sendcloud qui ne correspond pas à la méthode choisie", async () => {
+    it("refuse une ancienne méthode de livraison Colissimo", async () => {
         state.shippingMethod = {
+            id: 4,
             name: "Colissimo",
+            carrier: "La Poste",
             deliveryType: "Domicile",
         };
 
@@ -831,21 +822,20 @@ describe("orderController.createOrder", () => {
             customizationOptions: {},
         }];
 
-        const req = makeRequest({
-            shippingOptionCode: "chronopost:18",
-        });
-
         await assert.rejects(
-            createOrder(req, makeResponse()),
+            createOrder(makeRequest({ shippingMethodId: 4 }), makeResponse()),
             { statusCode: 400 },
         );
 
         assert.equal(state.orderCreates.length, 0);
+        assert.equal(state.decrements.length, 0);
     });
 
-    it("crée une commande avec un devis Sendcloud valide", async () => {
+    it("crée une commande avec un tarif Mondial Relay domicile valide", async () => {
         state.shippingMethod = {
-            name: "Colissimo",
+            id: 6,
+            name: "Mondial Relay",
+            carrier: "Mondial Relay",
             deliveryType: "Domicile",
         };
 
@@ -863,30 +853,20 @@ describe("orderController.createOrder", () => {
             },
         }];
 
-        state.sendcloudOptions = [{
-            code: "colissimo:home/fr",
-            quotes: [{
-                price: {
-                    total: {
-                        value: "5.90",
-                    },
-                },
-            }],
-        }];
+        state.shippingRate = {
+            id: 8,
+            cost: "4.99",
+        };
 
         const res = makeResponse();
 
-        await createOrder(
-            makeRequest({
-                shippingOptionCode: "colissimo:home/fr",
-            }),
-            res,
-        );
+        await createOrder(makeRequest({ shippingMethodId: 6 }), res);
 
         assert.equal(res.statusCode, 201);
         assert.equal(state.orderCreates.length, 1);
         assert.equal(state.orderCreates[0].values.amount, "10.00");
-        assert.equal(state.orderCreates[0].values.shippingCost, "5.90");
+        assert.equal(state.orderCreates[0].values.shippingCost, "4.99");
+        assert.equal(state.orderCreates[0].values.shippingRateId, 8);
         assert.equal(state.orderLineCreates.length, 1);
         assert.equal(state.orderLineCreates[0].values.length, 1);
         assert.equal(state.orderLineCreates[0].values[0].productId, 1);
@@ -896,17 +876,14 @@ describe("orderController.createOrder", () => {
         assert.equal(state.decrements[0][0], "stockQuantity");
         assert.equal(state.decrements[0][1].by, 1);
         assert.equal(state.decrements[0][1].transaction, transaction);
-        assert.equal(state.sendcloudCalls.length, 1);
-        assert.equal(state.sendcloudCalls[0].postalCode, "75001");
-        assert.equal(state.sendcloudCalls[0].city, "Paris");
-        assert.equal(state.sendcloudCalls[0].weight, 0.1);
-        assert.equal(state.sendcloudCalls[0].carrierCode, "colissimo");
-        assert.equal(state.sendcloudCalls[0].deliveryType, "Domicile");
+        assert.equal(state.sendcloudCalls.length, 0);
     });
 
-    it("refuse une commande si Sendcloud ne retourne pas le devis demandé", async () => {
+    it("refuse une commande si aucun tarif Mondial Relay ne correspond au poids", async () => {
         state.shippingMethod = {
-            name: "Colissimo",
+            id: 6,
+            name: "Mondial Relay",
+            carrier: "Mondial Relay",
             deliveryType: "Domicile",
         };
 
@@ -921,25 +898,23 @@ describe("orderController.createOrder", () => {
             customizationOptions: {},
         }];
 
-        state.sendcloudOptions = [];
+        state.shippingRate = null;
 
         await assert.rejects(
-            createOrder(
-                makeRequest({
-                    shippingOptionCode: "colissimo:home/fr",
-                }),
-                makeResponse(),
-            ),
+            createOrder(makeRequest({ shippingMethodId: 6 }), makeResponse()),
             { statusCode: 400 },
         );
 
         assert.equal(state.orderCreates.length, 0);
         assert.equal(state.decrements.length, 0);
+        assert.equal(state.sendcloudCalls.length, 0);
     });
 
     it("refuse la Lettre Suivie au-delà de 20 g", async () => {
         state.shippingMethod = {
+            id: 1,
             name: "Lettre Suivie",
+            carrier: "La Poste",
             deliveryType: "Domicile",
         };
 
@@ -955,17 +930,19 @@ describe("orderController.createOrder", () => {
         }];
 
         await assert.rejects(
-            createOrder(makeRequest(), makeResponse()),
+            createOrder(makeRequest({ shippingMethodId: 1 }), makeResponse()),
             { statusCode: 400 },
         );
 
         assert.equal(state.orderCreates.length, 0);
-        assert.equal(state.decrements.length, 0);
+                assert.equal(state.decrements.length, 0);
     });
 
     it("crée une commande avec un tarif Lettre Suivie valide", async () => {
         state.shippingMethod = {
+            id: 1,
             name: "Lettre Suivie",
+            carrier: "La Poste",
             deliveryType: "Domicile",
         };
 
@@ -990,7 +967,7 @@ describe("orderController.createOrder", () => {
 
         const res = makeResponse();
 
-        await createOrder(makeRequest(), res);
+        await createOrder(makeRequest({ shippingMethodId: 1 }), res);
 
         assert.equal(res.statusCode, 201);
         assert.equal(state.orderCreates.length, 1);
@@ -1002,7 +979,9 @@ describe("orderController.createOrder", () => {
 
     it("refuse la Lettre Suivie lorsqu'aucun tarif ne correspond au poids", async () => {
         state.shippingMethod = {
+            id: 1,
             name: "Lettre Suivie",
+            carrier: "La Poste",
             deliveryType: "Domicile",
         };
 
@@ -1020,7 +999,7 @@ describe("orderController.createOrder", () => {
         state.shippingRate = null;
 
         await assert.rejects(
-            createOrder(makeRequest(), makeResponse()),
+            createOrder(makeRequest({ shippingMethodId: 1 }), makeResponse()),
             { statusCode: 400 },
         );
 
@@ -1031,7 +1010,9 @@ describe("orderController.createOrder", () => {
 
     it("refuse un tarif Lettre Suivie avec un coût négatif", async () => {
         state.shippingMethod = {
+            id: 1,
             name: "Lettre Suivie",
+            carrier: "La Poste",
             deliveryType: "Domicile",
         };
 
@@ -1052,7 +1033,7 @@ describe("orderController.createOrder", () => {
         };
 
         await assert.rejects(
-            createOrder(makeRequest(), makeResponse()),
+            createOrder(makeRequest({ shippingMethodId: 1 }), makeResponse()),
             { statusCode: 400 },
         );
 
@@ -1062,7 +1043,9 @@ describe("orderController.createOrder", () => {
 
     it("refuse un tarif Lettre Suivie avec un coût non numérique", async () => {
         state.shippingMethod = {
+            id: 1,
             name: "Lettre Suivie",
+            carrier: "La Poste",
             deliveryType: "Domicile",
         };
 
@@ -1083,7 +1066,7 @@ describe("orderController.createOrder", () => {
         };
 
         await assert.rejects(
-            createOrder(makeRequest(), makeResponse()),
+            createOrder(makeRequest({ shippingMethodId: 1 }), makeResponse()),
             { statusCode: 400 },
         );
 
@@ -1093,7 +1076,9 @@ describe("orderController.createOrder", () => {
 
     it("refuse un tarif Lettre Suivie sans coût renseigné", async () => {
         state.shippingMethod = {
+            id: 1,
             name: "Lettre Suivie",
+            carrier: "La Poste",
             deliveryType: "Domicile",
         };
 
@@ -1114,7 +1099,7 @@ describe("orderController.createOrder", () => {
         };
 
         await assert.rejects(
-            createOrder(makeRequest(), makeResponse()),
+            createOrder(makeRequest({ shippingMethodId: 1 }), makeResponse()),
             { statusCode: 400 },
         );
 
@@ -1124,11 +1109,12 @@ describe("orderController.createOrder", () => {
 
     it("crée une commande avec un point relais valide", async () => {
         state.shippingMethod = {
-            name: "Colissimo",
+            id: 7,
+            name: "Mondial Relay",
+            carrier: "Mondial Relay",
             deliveryType: "Point relais",
         };
-
-        state.products = [{
+                state.products = [{
             id: 1,
             name: "Produit test",
             active: true,
@@ -1142,12 +1128,10 @@ describe("orderController.createOrder", () => {
             },
         }];
 
-        state.sendcloudOptions = [{
-            code: "colissimo:post-office",
-            quotes: [{
-                price: { total: { value: "5.90" } },
-            }],
-        }];
+        state.shippingRate = {
+            id: 9,
+            cost: "4.15",
+        };
 
         const relayPoint = {
             relayPointId: "12345",
@@ -1161,7 +1145,7 @@ describe("orderController.createOrder", () => {
 
         await createOrder(
             makeRequest({
-                shippingOptionCode: "colissimo:post-office",
+                shippingMethodId: 7,
                 relayPoint,
             }),
             res,
@@ -1169,7 +1153,10 @@ describe("orderController.createOrder", () => {
 
         assert.equal(res.statusCode, 201);
         assert.equal(state.orderCreates.length, 1);
+        assert.equal(state.orderCreates[0].values.shippingCost, "4.15");
+        assert.equal(state.orderCreates[0].values.shippingRateId, 9);
         assert.equal(state.relayPointCreates.length, 1);
+        assert.equal(state.sendcloudCalls.length, 0);
 
         assert.deepEqual(state.relayPointCreates[0].values, {
             orderId: 1,
@@ -1191,7 +1178,9 @@ describe("orderController.createOrder", () => {
 
     it("annule la transaction si la création du point relais échoue", async () => {
         state.shippingMethod = {
-            name: "Colissimo",
+            id: 7,
+            name: "Mondial Relay",
+            carrier: "Mondial Relay",
             deliveryType: "Point relais",
         };
 
@@ -1209,19 +1198,17 @@ describe("orderController.createOrder", () => {
             },
         }];
 
-        state.sendcloudOptions = [{
-            code: "colissimo:post-office",
-            quotes: [{
-                price: { total: { value: "5.90" } },
-            }],
-        }];
+        state.shippingRate = {
+            id: 9,
+            cost: "4.15",
+        };
 
         state.failRelayPointCreate = true;
 
         await assert.rejects(
             createOrder(
                 makeRequest({
-                    shippingOptionCode: "colissimo:post-office",
+                    shippingMethodId: 7,
                     relayPoint: {
                         relayPointId: "12345",
                         relayPointName: "Point relais test",

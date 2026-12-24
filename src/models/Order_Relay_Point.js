@@ -10,7 +10,7 @@ OrderRelayPoint.init(
             allowNull: false,
         },
         relayPointId: {
-            type: DataTypes.INTEGER,
+            type: DataTypes.STRING(50),
             allowNull: false,
         },
         relayPointName: {

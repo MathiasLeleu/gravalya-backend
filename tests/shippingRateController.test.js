@@ -55,8 +55,10 @@ after(() => {
 function prepareTest() {
     state.shippingRate = null;
     state.shippingMethod = {
-        id: 1,
+    id: 1,
         name: "Lettre Suivie",
+        carrier: "La Poste",
+        deliveryType: "Domicile",
     };
     state.existingRate = null;
     state.findOneCalls = [];

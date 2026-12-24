@@ -4,9 +4,18 @@ import { ShippingMethod } from "../models/Shipping_Method.js";
 import { notFound, badRequest, conflict } from "../utils/error.js";
 
 const validateShippingMethod = (shippingMethod) => {
-    if (shippingMethod.name !== "Lettre Suivie") {
+    const isLetter = shippingMethod.id === 1 &&
+        shippingMethod.name === "Lettre Suivie" &&
+        shippingMethod.deliveryType === "Domicile";
+
+    const isMondialRelay =
+        shippingMethod.name === "Mondial Relay" &&
+        shippingMethod.carrier === "Mondial Relay" &&
+        ["Domicile", "Point relais"].includes(shippingMethod.deliveryType);
+
+    if (!isLetter && !isMondialRelay) {
         badRequest(
-            "Les tarifs fixes sont réservés au mode de livraison Lettre Suivie."
+            "Les tarifs fixes sont réservés à Lettre Suivie et Mondial Relay."
         );
     }
 };

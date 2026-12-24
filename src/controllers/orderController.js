@@ -272,7 +272,6 @@ const orderController = {
             items,
             customerEmail,
             shippingMethodId,
-            shippingOptionCode,
             shippingFirstName,
             shippingLastName,
             shippingCountry,
@@ -424,6 +423,24 @@ const orderController = {
                 notFound("Méthode de livraison introuvable.");
             }
 
+            const isAllowedShippingMethod =
+                (shippingMethod.id === 1 &&
+                    shippingMethod.name === "Lettre Suivie" &&
+                    shippingMethod.carrier === "La Poste" &&
+                    shippingMethod.deliveryType === "Domicile") ||
+                (shippingMethod.id === 6 &&
+                    shippingMethod.name === "Mondial Relay" &&
+                    shippingMethod.carrier === "Mondial Relay" &&
+                    shippingMethod.deliveryType === "Domicile") ||
+                (shippingMethod.id === 7 &&
+                    shippingMethod.name === "Mondial Relay" &&
+                    shippingMethod.carrier === "Mondial Relay" &&
+                    shippingMethod.deliveryType === "Point relais");
+
+            if (!isAllowedShippingMethod) {
+                badRequest("Ce mode de livraison n'est plus disponible.");
+            }
+
             if (
                 shippingMethod.deliveryType === "Point relais" &&
                 !relayPoint
@@ -513,144 +530,61 @@ const orderController = {
             const amount = (amountCents / 100).toFixed(2);
 
             // Calcul des frais de livraison
-            let shippingCostCents;
-            let shippingRateId = null;
+            const roundedWeight = Math.ceil(totalWeight);
 
-            if (shippingMethod.name === "Lettre Suivie") {
-                if (totalWeight > 20) {
-                    badRequest(
-                        "La Lettre Suivie est uniquement disponible pour les commandes de 20 g maximum."
-                    );
-                }
-                const shippingRate = await ShippingRate.findOne({
-                    where: {
-                        shippingMethodId,
-                        minWeight: { [Op.lte]: totalWeight },
-                        maxWeight: { [Op.gte]: totalWeight },
-                    },
-                    transaction: t,
-                });
+            const isLetter =
+                shippingMethod.name === "Lettre Suivie" &&
+                shippingMethod.carrier === "La Poste" &&
+                shippingMethod.deliveryType === "Domicile";
 
-                if (!shippingRate) {
-                    badRequest(
-                        "Aucun tarif de livraison ne correspond au poids de la commande."
-                    );
-                }
+            const isMondialRelay =
+                shippingMethod.name === "Mondial Relay" &&
+                shippingMethod.carrier === "Mondial Relay" &&
+                ["Domicile", "Point relais"].includes(shippingMethod.deliveryType);
 
-                const rawShippingCost = shippingRate.cost;
-                const numericShippingCost = Number(rawShippingCost);
+            if (!isLetter && !isMondialRelay) {
+                badRequest("Ce mode de livraison n'est plus disponible.");
+            }
 
-                if (
-                    rawShippingCost === null ||
-                    rawShippingCost === undefined ||
-                    rawShippingCost === "" ||
-                    !Number.isFinite(numericShippingCost) ||
-                    numericShippingCost < 0
-                ) {
-                    badRequest("Le tarif de livraison enregistré est invalide.");
-                }
-
-                shippingCostCents = Math.round(
-                    (numericShippingCost + Number.EPSILON) * 100
-                );
-
-                shippingRateId = shippingRate.id;
-            } else {
-                if (!shippingOptionCode) {
-                    badRequest("Le service de livraison est requis.");
-                }
-
-                const shippingServiceCodes = {
-                    "Colissimo-Domicile": "colissimo:home/fr",
-                    "Colissimo-Point relais": "colissimo:post-office",
-                    "Chronopost-Domicile": "chronopost:18",
-                    "Chronopost-Point relais": "chronopost:service_point",
-                    "Mondial Relay-Domicile":
-                        "mondial_relay:home_domestic,dualapi/c2c",
-                    "Mondial Relay-Point relais":
-                        "mondial_relay:service_point,dualapi/size=l,c2c",
-                };
-
-                const serviceKey =
-                    `${shippingMethod.name}-${shippingMethod.deliveryType}`;
-
-                const expectedServiceCode =
-                    shippingServiceCodes[serviceKey];
-
-                if (!expectedServiceCode) {
-                    badRequest(
-                        "Ce mode de livraison ne peut pas utiliser Sendcloud."
-                    );
-                }
-
-                if (shippingOptionCode !== expectedServiceCode) {
-                    badRequest(
-                        "Le service de livraison sélectionné est invalide."
-                    );
-                }
-
-                const carrierCodes = {
-                    Chronopost: "chronopost",
-                    Colissimo: "colissimo",
-                    "Mondial Relay": "mondial_relay",
-                };
-
-                const carrierCode = carrierCodes[shippingMethod.name];
-
-                if (!carrierCode) {
-                    badRequest(
-                        "Ce transporteur ne peut pas utiliser Sendcloud."
-                    );
-                }
-
-                const sendcloudData =
-                    await sendcloudService.getShippingOptions({
-                        postalCode: shippingPostalCode,
-                        city: shippingCity,
-                        weight: totalWeight / 1000,
-                        carrierCode,
-                        deliveryType: shippingMethod.deliveryType,
-                    });
-
-                const shippingOption = sendcloudData.data?.find(
-                    (option) => option.code === expectedServiceCode
-                );
-
-                if (!shippingOption) {
-                    badRequest(
-                        "Le service de livraison sélectionné n'est plus disponible."
-                    );
-                }
-
-                const quote = shippingOption.quotes?.[0];
-
-                if (
-                    quote?.price?.total?.value === undefined ||
-                    quote?.price?.total?.value === null ||
-                    quote.price.total.value === ""
-                ) {
-                    badRequest(
-                        "Aucun tarif disponible pour ce service de livraison."
-                    );
-                }
-
-                const rawShippingCost = quote.price.total.value;
-                const numericShippingCost = Number(rawShippingCost);
-
-                if (
-                    rawShippingCost === null ||
-                    rawShippingCost === undefined ||
-                    rawShippingCost === "" ||
-                    !Number.isFinite(numericShippingCost) ||
-                    numericShippingCost < 0
-                ) {
-                    badRequest("Le tarif de livraison reçu est invalide.");
-                }
-
-                shippingCostCents = Math.round(
-                    (numericShippingCost + Number.EPSILON) * 100
+            if (isLetter && roundedWeight > 20) {
+                badRequest(
+                    "La Lettre Suivie est uniquement disponible pour les commandes de 20 g maximum."
                 );
             }
+
+            const shippingRate = await ShippingRate.findOne({
+                where: {
+                    shippingMethodId,
+                    minWeight: { [Op.lte]: roundedWeight },
+                    maxWeight: { [Op.gte]: roundedWeight },
+                },
+                transaction: t,
+            });
+
+            if (!shippingRate) {
+                badRequest(
+                    "Aucun tarif de livraison ne correspond au poids de la commande."
+                );
+            }
+
+            const rawShippingCost = shippingRate.cost;
+            const numericShippingCost = Number(rawShippingCost);
+
+            if (
+                rawShippingCost === null ||
+                rawShippingCost === undefined ||
+                rawShippingCost === "" ||
+                !Number.isFinite(numericShippingCost) ||
+                numericShippingCost < 0
+            ) {
+                badRequest("Le tarif de livraison enregistré est invalide.");
+            }
+
+            const shippingCostCents = Math.round(
+                (numericShippingCost + Number.EPSILON) * 100
+            );
+
+            const shippingRateId = shippingRate.id;
 
             // Formatage du tarif en euros avec deux décimales
             const shippingCost = (shippingCostCents / 100).toFixed(2);
