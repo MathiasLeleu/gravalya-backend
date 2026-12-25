@@ -4,7 +4,6 @@ import { Product } from "../models/Product.js";
 import { sequelize } from "../models/connection.js";
 import { stripe } from "../services/stripeService.js";
 import { enqueueEmail } from "../services/emailOutboxService.js";
-// import sendcloudShipmentService from "../services/sendcloudShipmentService.js";
 
 const stripeWebhookController = {
     async handleWebhook(req, res) {
@@ -425,29 +424,7 @@ const stripeWebhookController = {
                     );
                 });
             }
-/*
-            // Création de l'expédition uniquement lors de la confirmation
-            // initiale de la commande. Une erreur Sendcloud ne doit pas
-            // remettre en cause un paiement déjà confirmé.
-            if (result.action === "PREPARATION") {
-                try {
-                    const shipmentResult =
-                        await sendcloudShipmentService.createForOrder(
-                            result.orderId
-                        );
 
-                    console.log(
-                        `Résultat Sendcloud pour ${result.orderNumber} :`,
-                        shipmentResult
-                    );
-                } catch (sendcloudError) {
-                    console.error(
-                        `Erreur Sendcloud pour la commande ${result.orderNumber} :`,
-                        sendcloudError.message
-                    );
-                }
-            }
-*/
             return res.status(200).json({ received: true });
         } catch (error) {
             console.error(

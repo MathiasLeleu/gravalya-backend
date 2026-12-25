@@ -147,16 +147,6 @@ mock.module(
 );
 
 mock.module(
-    new URL("../src/services/sendcloudService.js", import.meta.url).href,
-    { exports: { default: {} } },
-);
-
-mock.module(
-    new URL("../src/services/sendcloudShipmentService.js", import.meta.url).href,
-    { exports: { default: {} } },
-);
-
-mock.module(
     new URL("../src/services/stripeService.js", import.meta.url).href,
     { exports: { stripe } },
 );

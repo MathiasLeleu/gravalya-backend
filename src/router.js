@@ -7,8 +7,6 @@ import { shippingMethodController } from './controllers/shippingMethodController
 import { shippingRateController } from './controllers/shippingRateController.js'
 import { pictureController } from './controllers/pictureController.js'
 import { authController } from './controllers/authController.js'
-import { relayPointController } from "./controllers/relayPointController.js";
-import { shippingOptionController } from "./controllers/shippingOptionController.js";
 import { paymentController } from "./controllers/paymentController.js";
 import { cloudinaryController } from './controllers/cloudinaryController.js';
 
@@ -46,10 +44,6 @@ router.delete('/users/:id', authMiddleware, cw(userController.deleteUser)); // A
 
 // ORDER
 router.get('/orders', authMiddleware, adminMiddleware, cw(orderController.showAllOrders)); // ADMIN
-router.post("/admin/orders/:id/sendcloud/create", authMiddleware, adminMiddleware, cw(orderController.createSendcloudShipment));
-router.post("/admin/orders/:id/sendcloud/refresh", authMiddleware, adminMiddleware, cw(orderController.refreshSendcloudShipment));
-router.get("/admin/orders/:id/sendcloud/label", authMiddleware, adminMiddleware, cw(orderController.downloadSendcloudLabel));
-router.post("/admin/orders/:id/sendcloud/retry", authMiddleware, adminMiddleware, cw(orderController.retrySendcloudShipment));
 router.get('/orders/me', authMiddleware, cw(orderController.showMyOrders)); // ORDER OWNER
 router.get('/orders/:id', authMiddleware, cw(orderController.showOneOrder)); // ADMIN + ORDER OWNER
 router.post('/orders', validate(createOrderSchema), cw(orderController.createOrder));
@@ -88,8 +82,6 @@ router.get('/shipping-methods/:id', cw(shippingMethodController.showOneShippingM
 router.post('/shipping-methods', authMiddleware, adminMiddleware, validate(createShippingMethodSchema), cw(shippingMethodController.createShippingMethod)); // ADMIN
 router.patch('/shipping-methods/:id', authMiddleware, adminMiddleware, validate(updateShippingMethodSchema), cw(shippingMethodController.updateShippingMethod))  ; // ADMIN
 
-router.get("/shipping-options", cw(shippingOptionController.showShippingOptions));
-
 // SHIPPING RATE
 router.get('/shipping-rates', cw(shippingRateController.showAllShippingRates));
 router.get('/shipping-rates/:id', cw(shippingRateController.showOneShippingRate));
@@ -107,10 +99,6 @@ router.delete('/products/:id/pictures/:pictureId', authMiddleware, adminMiddlewa
 
 // CLOUDINARY
 router.get("/cloudinary/images", authMiddleware, adminMiddleware, cw(cloudinaryController.showImages)); // ADMIN
-
-// RELAY POINTS 
-router.get("/relay-points",cw(relayPointController.showServicePoints));
-
 
 // PAYMENT
 router.post("/orders/:orderId/checkout", cw(paymentController.createCheckoutSession));

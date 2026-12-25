@@ -13,7 +13,6 @@ const state = {
     decrements: [],
     transactionCalls: 0,
     queries: [],
-    sendcloudCalls: [],
     transactionRollbacks: 0,
     failRelayPointCreate: false,
 };
@@ -87,16 +86,6 @@ const sequelize = {
     },
 };
 
-const sendcloudService = {
-    getShippingOptions: async (params) => {
-        state.sendcloudCalls.push(params);
-
-        return {
-            data: [],
-        };
-    },
-};
-
 mock.module(
     new URL("../src/models/Order.js", import.meta.url).href,
     { exports: { Order } },
@@ -138,16 +127,6 @@ mock.module(
 );
 
 mock.module(
-    new URL("../src/services/sendcloudService.js", import.meta.url).href,
-    { exports: { default: sendcloudService } },
-);
-
-mock.module(
-    new URL("../src/services/sendcloudShipmentService.js", import.meta.url).href,
-    { exports: { default: {} } },
-);
-
-mock.module(
     new URL("../src/services/emailOutboxService.js", import.meta.url).href,
     { exports: { enqueueEmail: async () => ({}) } },
 );
@@ -175,7 +154,6 @@ beforeEach(() => {
     state.decrements = [];
     state.transactionCalls = 0;
     state.queries = [];
-    state.sendcloudCalls = [];
     state.failRelayPointCreate = false;
     state.transactionRollbacks = 0;
 });
@@ -876,7 +854,6 @@ describe("orderController.createOrder", () => {
         assert.equal(state.decrements[0][0], "stockQuantity");
         assert.equal(state.decrements[0][1].by, 1);
         assert.equal(state.decrements[0][1].transaction, transaction);
-        assert.equal(state.sendcloudCalls.length, 0);
     });
 
     it("refuse une commande si aucun tarif Mondial Relay ne correspond au poids", async () => {
@@ -907,7 +884,6 @@ describe("orderController.createOrder", () => {
 
         assert.equal(state.orderCreates.length, 0);
         assert.equal(state.decrements.length, 0);
-        assert.equal(state.sendcloudCalls.length, 0);
     });
 
     it("refuse la Lettre Suivie au-delà de 20 g", async () => {
@@ -973,7 +949,6 @@ describe("orderController.createOrder", () => {
         assert.equal(state.orderCreates.length, 1);
         assert.equal(state.orderCreates[0].values.shippingCost, "2.02");
         assert.equal(state.orderCreates[0].values.shippingRateId, 7);
-        assert.equal(state.sendcloudCalls.length, 0);
         assert.equal(state.decrements.length, 1);
     });
 
@@ -1005,7 +980,6 @@ describe("orderController.createOrder", () => {
 
         assert.equal(state.orderCreates.length, 0);
         assert.equal(state.decrements.length, 0);
-        assert.equal(state.sendcloudCalls.length, 0);
     });
 
     it("refuse un tarif Lettre Suivie avec un coût négatif", async () => {
@@ -1156,7 +1130,6 @@ describe("orderController.createOrder", () => {
         assert.equal(state.orderCreates[0].values.shippingCost, "4.15");
         assert.equal(state.orderCreates[0].values.shippingRateId, 9);
         assert.equal(state.relayPointCreates.length, 1);
-        assert.equal(state.sendcloudCalls.length, 0);
 
         assert.deepEqual(state.relayPointCreates[0].values, {
             orderId: 1,
