@@ -139,6 +139,22 @@ const createProductSchema = joi.object({
             'number.positive': 'L\'identifiant de la catégorie doit être positif',
             'any.required': 'La catégorie est requise'
         }),
+    categoryIds: joi.array()
+        .items(
+            joi.number()
+                .integer()
+                .positive()
+        )
+        .min(1)
+        .unique()
+        .messages({
+            'array.base': 'Les catégories doivent être fournies sous forme de liste',
+            'array.min': 'Sélectionnez au moins une catégorie',
+            'array.unique': 'Une catégorie ne peut pas être sélectionnée plusieurs fois',
+            'number.base': 'Chaque identifiant de catégorie doit être un nombre',
+            'number.integer': 'Chaque identifiant de catégorie doit être entier',
+            'number.positive': 'Chaque identifiant de catégorie doit être positif'
+        }),
 
     madeToOrder: joi.boolean()
         .default(false)
@@ -243,6 +259,22 @@ const updateProductSchema = joi.object({
             'number.base': 'L\'identifiant de la catégorie doit être un nombre',
             'number.integer': 'L\'identifiant de la catégorie doit être un nombre entier',
             'number.positive': 'L\'identifiant de la catégorie doit être positif'
+        }),
+    categoryIds: joi.array()
+        .items(
+            joi.number()
+                .integer()
+                .positive()
+        )
+        .min(1)
+        .unique()
+        .messages({
+            'array.base': 'Les catégories doivent être fournies sous forme de liste',
+            'array.min': 'Sélectionnez au moins une catégorie',
+            'array.unique': 'Une catégorie ne peut pas être sélectionnée plusieurs fois',
+            'number.base': 'Chaque identifiant de catégorie doit être un nombre',
+            'number.integer': 'Chaque identifiant de catégorie doit être entier',
+            'number.positive': 'Chaque identifiant de catégorie doit être positif'
         }),
     madeToOrder: joi.boolean()
         .messages({

@@ -1,5 +1,7 @@
 import { Product } from '../models/Product.js';
 import { Category } from '../models/Category.js';
+import { ProductCategory } from '../models/Product_Category.js';
+import { sequelize } from '../models/connection.js';
 import { badRequest, conflict, notFound } from '../utils/error.js';
 
 const productController = {
@@ -12,6 +14,7 @@ const productController = {
             },
             include: [
                 { association: 'category' },
+                { association: 'categories', through: { attributes: [] } },
                 { 
                     association: 'pictures', 
                     where: { isMain: true },
@@ -27,6 +30,7 @@ const productController = {
         const products = await Product.findAll({
             include: [
                 { association: 'category' },
+                { association: 'categories', through: { attributes: [] } },
                 {
                     association: 'pictures',
                     where: { isMain: true },
@@ -56,15 +60,22 @@ const productController = {
         const products = await Product.findAll({
             where: {
                 active: true,
-                categoryId: category.id
             },
             include: [
                 { association: 'category' },
                 {
+                    association: 'categories',
+                    where: { id: category.id },
+                    through: {
+                        attributes: [],
+                    },
+                    required: true,
+                },
+                {
                     association: 'pictures',
                     where: { isMain: true },
-                }
-            ]
+                },
+            ],
         });
 
         res.status(200).json(products);
@@ -76,6 +87,7 @@ const productController = {
         const product = await Product.findByPk(productId, {
             include: [
                 { association: 'category' },
+                { association: 'categories', through: { attributes: [] } },
                 { association: 'pictures' }
             ]
         });
@@ -99,6 +111,7 @@ const productController = {
             width,
             stockQuantity,
             categoryId,
+            categoryIds,
             madeToOrder = false,
             customizationOptions = {}
         } = req.body;
@@ -117,6 +130,12 @@ const productController = {
             badRequest('Tous les champs requis doivent être renseignés.');
         }
 
+        const selectedCategoryIds = categoryIds ?? [categoryId];
+
+        if (!selectedCategoryIds.includes(categoryId)) {
+            badRequest('La catégorie principale doit faire partie des catégories sélectionnées.');
+        }
+
         const existingName = await Product.findOne({
             where: { name }
         });
@@ -125,21 +144,51 @@ const productController = {
             conflict('Ce nom de produit est déjà utilisé.');
         }
 
-        const newProduct = await Product.create({
-            name,
-            description,
-            price,
-            weight,
-            height,
-            length,
-            width,
-            stockQuantity,
-            categoryId,
-            madeToOrder,
-            customizationOptions
+        const categories = await Category.findAll({
+            where: {
+                id: selectedCategoryIds
+            },
+            attributes: ['id']
         });
 
-        res.status(201).json(newProduct);
+        if (categories.length !== selectedCategoryIds.length) {
+            badRequest('Une ou plusieurs catégories sélectionnées sont introuvables.');
+        }
+
+        const newProduct = await sequelize.transaction(async (transaction) => {
+            const product = await Product.create({
+                name,
+                description,
+                price,
+                weight,
+                height,
+                length,
+                width,
+                stockQuantity,
+                categoryId,
+                madeToOrder,
+                customizationOptions
+            }, { transaction });
+
+            await ProductCategory.bulkCreate(
+                selectedCategoryIds.map((selectedCategoryId) => ({
+                    productId: product.id,
+                    categoryId: selectedCategoryId
+                })),
+                { transaction }
+            );
+
+            return product;
+        });
+
+        const productWithCategories = await Product.findByPk(newProduct.id, {
+            include: [
+                { association: 'category' },
+                { association: 'categories', through: { attributes: [] } }
+            ]
+        });
+
+        res.status(201).json(productWithCategories);
     },
 
     // Update a product by ID
@@ -151,10 +200,68 @@ const productController = {
             notFound("Produit non trouvé.");
         }
 
-        await product.update(req.body);
+        const { categoryId, categoryIds, ...updates } = req.body;
 
-        res.status(200).json(product);
-        
+        let selectedCategoryIds;
+
+        if (categoryIds !== undefined) {
+            selectedCategoryIds = categoryIds;
+
+            const primaryCategoryId = categoryId ??
+                (categoryIds.includes(product.categoryId)
+                    ? product.categoryId
+                    : categoryIds[0]);
+
+            if (!selectedCategoryIds.includes(primaryCategoryId)) {
+                badRequest('La catégorie principale doit faire partie des catégories sélectionnées.');
+            }
+
+            updates.categoryId = primaryCategoryId;
+        } else if (categoryId !== undefined) {
+            selectedCategoryIds = [categoryId];
+            updates.categoryId = categoryId;
+        }
+
+        if (selectedCategoryIds !== undefined) {
+            const categories = await Category.findAll({
+                where: {
+                    id: selectedCategoryIds
+                },
+                attributes: ['id']
+            });
+
+            if (categories.length !== selectedCategoryIds.length) {
+                badRequest('Une ou plusieurs catégories sélectionnées sont introuvables.');
+            }
+        }
+
+        await sequelize.transaction(async (transaction) => {
+            await product.update(updates, { transaction });
+
+            if (selectedCategoryIds !== undefined) {
+                await ProductCategory.destroy({
+                    where: { productId },
+                    transaction
+                });
+
+                await ProductCategory.bulkCreate(
+                    selectedCategoryIds.map((selectedCategoryId) => ({
+                        productId,
+                        categoryId: selectedCategoryId
+                    })),
+                    { transaction }
+                );
+            }
+        });
+
+        const updatedProduct = await Product.findByPk(productId, {
+            include: [
+                { association: 'category' },
+                { association: 'categories', through: { attributes: [] } }
+            ]
+        });
+
+        res.status(200).json(updatedProduct);
     }
 
 }

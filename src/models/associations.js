@@ -3,6 +3,7 @@ import { User } from './User.js';
 import { Order } from './Order.js';
 import { Product } from './Product.js';
 import { Category } from './Category.js';
+import { ProductCategory } from './Product_Category.js';
 import { ShippingMethod } from './Shipping_Method.js';
 import { ShippingRate } from './Shipping_Rate.js';
 import { OrderRelayPoint } from './Order_Relay_Point.js';
@@ -54,6 +55,19 @@ Category.hasMany(Product, {
     foreignKey: 'categoryId',
 });
 
+Product.belongsToMany(Category, {
+    as: 'categories',
+    through: ProductCategory,
+    foreignKey: 'productId',
+    otherKey: 'categoryId',
+});
+
+Category.belongsToMany(Product, {
+    as: 'categorizedProducts',
+    through: ProductCategory,
+    foreignKey: 'categoryId',
+    otherKey: 'productId',
+});
 
 Order.hasOne(OrderRelayPoint, {
     as: 'orderRelayPoint',

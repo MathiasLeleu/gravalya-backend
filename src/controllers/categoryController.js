@@ -1,5 +1,6 @@
 import { Category } from "../models/Category.js";
 import { Product } from "../models/Product.js";
+import { ProductCategory } from "../models/Product_Category.js";
 import {
     badRequest,
     notFound,
@@ -47,8 +48,11 @@ const categoryController = {
         const categories = await Category.findAll({
             include: [
                 {
-                    association: "products",
+                    association: "categorizedProducts",
                     attributes: ["id"],
+                    through: {
+                        attributes: [],
+                    },
                 },
             ],
         });
@@ -63,7 +67,10 @@ const categoryController = {
         const category = await Category.findByPk(categoryId, {
             include: [
                 {
-                    association: "products",
+                    association: "categorizedProducts",
+                    through: {
+                        attributes: [],
+                    },
                 },
             ],
         });
@@ -375,13 +382,16 @@ const categoryController = {
             notFound("Catégorie non trouvée.");
         }
 
-        const product = await Product.findOne({
-            where: {
-                categoryId,
-            },
-        });
+        const [product, secondaryProduct] = await Promise.all([
+            Product.findOne({
+                where: { categoryId },
+            }),
+            ProductCategory.findOne({
+                where: { categoryId },
+            }),
+        ]);
 
-        if (product) {
+        if (product || secondaryProduct) {
             conflict(
                 "Impossible de supprimer cette catégorie car elle est utilisée par un ou plusieurs produits."
             );
