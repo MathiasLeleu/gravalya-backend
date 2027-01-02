@@ -50,6 +50,14 @@ async function processEmail(email) {
         await sendBrevoEmail({
             to: email.recipientEmail,
             ...content,
+            ...(email.eventType === "CONTACT_REQUEST"
+                ? {
+                    replyTo: {
+                        email: email.payload?.contactEmail,
+                        name: email.payload?.contactName,
+                    },
+                }
+                : {}),
         });
     } catch (error) {
         const delayMinutes = Math.min(
@@ -83,7 +91,10 @@ async function processEmail(email) {
         email.lockedAt = null;
         email.lastError = null;
 
-        if (email.eventType === "VERIFICATION_EMAIL") {
+        if (
+            email.eventType === "VERIFICATION_EMAIL" ||
+            email.eventType === "CONTACT_REQUEST"
+        ) {
             email.payload = {};
         }
 

@@ -32,3 +32,9 @@ export const resendVerificationEmailRateLimit = createAuthRateLimit(
     3,
     "Trop de demandes. Réessayez dans 15 minutes."
 );
+
+export const contactRateLimit = createAuthRateLimit(
+    60 * 60 * 1000,
+    3,
+    "Trop de demandes de contact. Réessayez dans une heure."
+);

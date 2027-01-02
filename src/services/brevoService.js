@@ -19,6 +19,7 @@ export async function sendBrevoEmail({
     subject,
     htmlContent,
     textContent,
+    replyTo,
 }) {
     const { apiKey, senderEmail, senderName } = getBrevoConfig();
 
@@ -45,6 +46,13 @@ export async function sendBrevoEmail({
         to: [{ email: to.trim() }],
         subject: subject.trim(),
     };
+
+    if (replyTo?.email) {
+        payload.replyTo = {
+            email: replyTo.email,
+            ...(replyTo.name ? { name: replyTo.name } : {}),
+        };
+    }
 
     if (htmlContent) payload.htmlContent = htmlContent;
     if (textContent) payload.textContent = textContent;

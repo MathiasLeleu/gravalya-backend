@@ -89,6 +89,11 @@ const EMAIL_TEMPLATES = {
         title: "Bienvenue chez Gravelya Studio !",
         message: "Pour activer votre compte, veuillez confirmer votre adresse e-mail en cliquant sur le bouton ci-dessous.",
     },
+    CONTACT_REQUEST: {
+        subject: "Nouvelle demande de contact - Gravelya Studio",
+        title: "Nouvelle demande de contact",
+        message: "Une nouvelle demande a été envoyée depuis le formulaire de contact.",
+    },
 };
 
 export function buildEmailContent(eventType, payload = {}) {
@@ -103,9 +108,18 @@ export function buildEmailContent(eventType, payload = {}) {
     const trackingNumber = escapeHtml(payload.trackingNumber || "");
     const trackingUrl = getSafeTrackingUrl(payload.trackingUrl);
     const verificationUrl = getSafeVerificationUrl(payload.verificationUrl);
+    const contactName = escapeHtml(payload.contactName || "");
+    const contactEmail = escapeHtml(payload.contactEmail || "");
+    const contactSubject = escapeHtml(payload.contactSubject || "");
+    const contactMessage = escapeHtml(payload.contactMessage || "");
+    const contactImageUrl = getSafeTrackingUrl(payload.contactImageUrl);
 
     const details = [
-        customerName ? `<p>Bonjour ${customerName},</p>` : "<p>Bonjour,</p>",
+        eventType === "CONTACT_REQUEST"
+            ? ""
+            : customerName
+                ? `<p>Bonjour ${customerName},</p>`
+                : "<p>Bonjour,</p>",
         `<p>${template.message}</p>`,
         orderNumber ? `<p><strong>Commande :</strong> ${orderNumber}</p>` : "",
         trackingNumber
@@ -116,6 +130,19 @@ export function buildEmailContent(eventType, payload = {}) {
             : "",
         verificationUrl
             ? `<p style="margin-top:25px;text-align:center;"><a href="${escapeHtml(verificationUrl)}" style="display:inline-block;padding:14px 24px;background:#493b35;color:#ffffff;text-decoration:none;border-radius:6px;">Confirmer mon adresse e-mail</a></p>`
+            : "",
+        eventType === "CONTACT_REQUEST"
+            ? `
+                <hr>
+                <p><strong>Nom :</strong> ${contactName}</p>
+                <p><strong>Email :</strong> ${contactEmail}</p>
+                <p><strong>Sujet :</strong> ${contactSubject}</p>
+                <p><strong>Message :</strong></p>
+                <p style="white-space:pre-wrap;">${contactMessage}</p>
+                ${contactImageUrl
+                    ? `<p><strong>Photo jointe :</strong> <a href="${escapeHtml(contactImageUrl)}">Voir la photo</a></p>`
+                    : ""}
+            `
             : "",
     ].filter(Boolean).join("\n");
 
@@ -132,25 +159,40 @@ export function buildEmailContent(eventType, payload = {}) {
         <h1 style="font-size:24px;text-align:center;color:#493b35;">Gravelya Studio</h1>
         <h2 style="font-size:20px;color:#493b35;">${template.title}</h2>
         ${details}
-        <p style="margin-top:35px;">À bientôt,<br><strong>L'équipe Gravelya Studio</strong></p>
+        ${eventType === "CONTACT_REQUEST" ? "" : `
+            <p style="margin-top:35px;">À bientôt,<br><strong>L'équipe Gravelya Studio</strong></p>
+        `}
     </div>
 </body>
 </html>`;
-
-    const textContent = [
-        customerName ? `Bonjour ${customerName},` : "Bonjour,",
-        "",
-        template.message,
-        orderNumber ? `Commande : ${orderNumber}` : "",
-        trackingNumber ? `Numéro de suivi : ${trackingNumber}` : "",
-        trackingUrl ? `Suivi : ${trackingUrl}` : "",
-        verificationUrl
-            ? `Confirmer mon adresse e-mail : ${verificationUrl}`
-            : "",
-        "",
-        "À bientôt,",
-        "L'équipe Gravelya Studio",
-    ].filter((line) => line !== undefined).join("\n");
+    const textContent = eventType === "CONTACT_REQUEST"
+        ? [
+            template.message,
+            "",
+            `Nom : ${payload.contactName || ""}`,
+            `Email : ${payload.contactEmail || ""}`,
+            `Sujet : ${payload.contactSubject || ""}`,
+            "",
+            "Message :",
+            payload.contactMessage || "",
+            contactImageUrl ? `Photo : ${contactImageUrl}` : "",
+            "",
+            "Gravelya Studio",
+        ].filter((line) => line !== undefined).join("\n")
+        : [
+            customerName ? `Bonjour ${customerName},` : "Bonjour,",
+            "",
+            template.message,
+            orderNumber ? `Commande : ${orderNumber}` : "",
+            trackingNumber ? `Numéro de suivi : ${trackingNumber}` : "",
+            trackingUrl ? `Suivi : ${trackingUrl}` : "",
+            verificationUrl
+                ? `Confirmer mon adresse e-mail : ${verificationUrl}`
+                : "",
+            "",
+            "À bientôt,",
+            "L'équipe Gravelya Studio",
+        ].filter((line) => line !== undefined).join("\n");
 
     return {
         subject: template.subject,

@@ -23,6 +23,31 @@ describe("Email Template Service", () => {
         }
     });
 
+    it("génère correctement le contenu d'une demande de contact", () => {
+        const result = buildEmailContent("CONTACT_REQUEST", {
+            contactName: "Client Test",
+            contactEmail: "client@example.com",
+            contactSubject: "Demande personnalisée",
+            contactMessage: "Je souhaite une création personnalisée.",
+            contactImageUrl: "https://res.cloudinary.com/demo/image/upload/photo.jpg",
+        });
+
+        assert.ok(result.subject);
+        assert.match(result.subject, /contact/i);
+
+        assert.match(result.htmlContent, /Client Test/);
+        assert.match(result.htmlContent, /client@example\.com/);
+        assert.match(result.htmlContent, /Demande personnalisée/);
+        assert.match(result.htmlContent, /création personnalisée/);
+        assert.match(result.htmlContent, /Voir la photo/);
+
+        assert.match(result.textContent, /Client Test/);
+        assert.match(result.textContent, /client@example\.com/);
+        assert.match(result.textContent, /Demande personnalisée/);
+        assert.match(result.textContent, /création personnalisée/);
+        assert.match(result.textContent, /https:\/\/res\.cloudinary\.com/);
+    });
+
     it("affiche un lien de suivi HTTPS valide", () => {
         const result = buildEmailContent("COMMANDE_EXPEDIEE", {
             trackingUrl: "https://tracking.example.com/parcel/123",

@@ -9,6 +9,7 @@ import { pictureController } from './controllers/pictureController.js'
 import { authController } from './controllers/authController.js'
 import { paymentController } from "./controllers/paymentController.js";
 import { cloudinaryController } from './controllers/cloudinaryController.js';
+import { createContactRequest } from "./controllers/contactController.js";
 
 import { validate } from './middlewares/validation.js'
 import { cw } from './middlewares/controllerWrapper.js'
@@ -16,6 +17,7 @@ import { authMiddleware } from './middlewares/auth.js'
 import { adminMiddleware } from './middlewares/admin.js'
 import { uploadPicture } from './middlewares/uploadPicture.js';
 import { uploadCategoryImages } from './middlewares/uploadCategoryImages.js';
+import { handleContactImageUpload } from "./middlewares/uploadContactImage.js";
 
 import { createUserSchema, updateUserSchema } from './schemas/userSchema.js'
 import { createOrderSchema, updateOrderSchema } from './schemas/orderSchema.js'
@@ -25,7 +27,8 @@ import { createShippingMethodSchema, updateShippingMethodSchema } from './schema
 import { createShippingRateSchema, updateShippingRateSchema } from './schemas/shippingRateSchema.js'
 import { createPictureSchema, updatePictureSchema, attachCloudinaryPictureSchema } from './schemas/pictureSchema.js'
 import { loginSchema, verifyEmailSchema, resendVerificationEmailSchema } from './schemas/authSchema.js';
-import { loginRateLimit, registerRateLimit, verifyEmailRateLimit, resendVerificationEmailRateLimit, } from './middlewares/authRateLimit.js';
+import { loginRateLimit, registerRateLimit, verifyEmailRateLimit, resendVerificationEmailRateLimit, contactRateLimit } from './middlewares/authRateLimit.js';
+import { createContactSchema } from "./schemas/contactSchema.js";
 
 const router = Router();
 
@@ -99,6 +102,8 @@ router.delete('/products/:id/pictures/:pictureId', authMiddleware, adminMiddlewa
 
 // CLOUDINARY
 router.get("/cloudinary/images", authMiddleware, adminMiddleware, cw(cloudinaryController.showImages)); // ADMIN
+
+router.post("/contact", contactRateLimit, handleContactImageUpload, validate(createContactSchema), cw(createContactRequest));
 
 // PAYMENT
 router.post("/orders/:orderId/checkout", cw(paymentController.createCheckoutSession));
